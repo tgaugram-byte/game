@@ -220,7 +220,22 @@ export class AudioManager {
     play(name: string, pos?: [number, number, number], gain = 1) {
         if (!this.ready) return;
         const dest: AudioNode = pos ? this.panner(pos) : this.sfx;
+        if (name.startsWith('orrin_step:')) {
+            // felt slippers: soft, but the floor still gives him away
+            const surf = name.slice(11), g = 0.16 * gain;
+            if (surf === 'tile') { this.burst(dest, 0.07, 1900, 1, g * 1.2); this.thump(dest, 90, 0.06, g * 0.6); }
+            else if (surf === 'carpet') { this.burst(dest, 0.1, 380, 0.8, g * 0.6, 'lowpass'); }
+            else if (surf === 'concrete') { this.burst(dest, 0.09, 1200, 0.8, g * 1.1); this.thump(dest, 70, 0.08, g * 0.8); }
+            else if (surf === 'water') { this.burst(dest, 0.25, 800, 0.7, g * 1.5); }
+            else { this.burst(dest, 0.1, 650, 0.8, g, 'lowpass'); this.thump(dest, 62, 0.1, g * 0.9); if (surf === 'wood_creaky' && Math.random() < 0.5) this.creak(dest, 0.45, 0.07 * gain); }
+            return;
+        }
         switch (name) {
+            case 'whisper': {
+                // breathy, syllable-like noise bursts
+                for (let i = 0; i < 6 + Math.floor(Math.random() * 5); i++) this.burst(dest, 0.08 + Math.random() * 0.12, 1800 + Math.random() * 2600, 4, 0.05 * gain, 'bandpass', i * (0.11 + Math.random() * 0.06));
+                break;
+            }
             case 'door_close': this.thump(dest, 60, 0.25, 0.35 * gain); this.burst(dest, 0.1, 600, 1, 0.2 * gain, 'lowpass'); break;
             case 'pickup': this.burst(dest, 0.05, 3500, 3, 0.15 * gain); this.thump(dest, 300, 0.04, 0.05 * gain, 0.03); break;
             case 'paper': this.burst(dest, 0.25, 4000, 0.6, 0.12 * gain, 'highpass'); break;

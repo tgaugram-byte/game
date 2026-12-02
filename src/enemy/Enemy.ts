@@ -4,6 +4,7 @@ import type { DoorSystem, Door } from '../world/Doors';
 import { NavGraph } from './NavGraph';
 import { bus } from '../core/EventBus';
 import { latheMesh } from '../world/Lamps';
+import { roomAt, levelOfY } from '../level/LevelData';
 
 export interface PlayerView { pos: pc.Vec3; eye: pc.Vec3; crouched: boolean; hidden: boolean; lit: boolean; collider: unknown; }
 export type EnemyState = 'Idle' | 'Patrol' | 'Suspicious' | 'Investigate' | 'Search' | 'Chase' | 'LostTarget' | 'ReturnToPatrol' | 'Caught';
@@ -56,6 +57,12 @@ export class Enemy {
     speedMult = 1;
     lastContact = 0;
     private time = 0;
+    private mutterT = 6;
+    private static LINES: Record<string, string[]> = {
+        calm: ['Тише... я тебя слышу.', 'Ида, ты спишь?', 'Седьмой опять не спит.', 'Все окна закрыты. Все.', 'Хороший голос. Очень хороший.'],
+        search: ['Я знаю, ты здесь.', 'Выходи. Я не сержусь.', 'Скрипнула... третья доска.', 'Дыши тише. Я слышу, как ты дышишь.'],
+        chase: ['Стой!', 'Не убегай от меня!', 'Вернись в свою комнату!']
+    };
 
     constructor(app: pc.AppBase, private physics: Physics, readonly nav: NavGraph, private doors: DoorSystem, private player: () => PlayerView) {
         this.buildFigure(app);
@@ -309,6 +316,18 @@ export class Enemy {
                 this.moving = false;
                 break;
         }
+        // he talks to himself: whispered lines when the player is close enough to hear
+        this.mutterT -= dt;
+        if (this.mutterT <= 0 && this.state !== 'Caught' && this.state !== 'Idle') {
+            const d = this.pos.distance(pl.pos);
+            const kind = this.state === 'Chase' ? 'chase' : (this.state === 'Search' || this.state === 'Investigate' || this.state === 'LostTarget') ? 'search' : 'calm';
+            this.mutterT = kind === 'chase' ? 5 + Math.random() * 3 : 9 + Math.random() * 9;
+            if (d < 8) {
+                const list = Enemy.LINES[kind];
+                bus.emit('sfx', { name: 'whisper', pos: [this.pos.x, this.pos.y + 1.6, this.pos.z], gain: kind === 'chase' ? 1.6 : 1 });
+                bus.emit('toast', { text: `«${list[Math.floor(Math.random() * list.length)]}»`, ms: 2600 });
+            }
+        }
         this.move(dt);
         this.relockDoors();
         this.animate(dt);
@@ -389,7 +408,8 @@ export class Enemy {
         const stride = this.speed > 2.2 ? 1.25 : 0.72;
         if (this.stepDist >= stride) {
             this.stepDist = 0;
-            bus.emit('sfx', { name: this.speed > 2.2 ? 'orrin_step_run' : 'orrin_step', pos: [this.pos.x, this.pos.y + 0.05, this.pos.z] });
+            const surf = roomAt(levelOfY(this.pos.y + 0.1), this.pos.x, this.pos.z)?.surface ?? 'wood';
+            bus.emit('sfx', { name: `orrin_step:${surf}`, pos: [this.pos.x, this.pos.y + 0.05, this.pos.z], gain: this.speed > 2.2 ? 1.8 : 1 });
         }
     }
 
