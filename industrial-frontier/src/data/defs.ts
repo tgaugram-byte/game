@@ -64,6 +64,7 @@ export const ITEMS: ItemDef[] = [
     I('generator', 'Угольная электростанция', 'power', '#7a5a4a', 60, 'Сжигает уголь или дерево: 900 кВт.', 20),
     I('steam-engine', 'Паровой двигатель', 'power', '#8a8a6a', 100, 'Уголь + вода: 1,8 МВт.', 20),
     I('solar', 'Солнечная панель', 'power', '#3a5aa0', 80, 'До 60 кВт днём, ночью не работает.', 50),
+    I('wind-turbine', 'Ветрогенератор', 'power', '#d8dce2', 90, 'До 150 кВт, мощность зависит от ветра. Работает и ночью.', 20),
     I('accumulator', 'Аккумулятор', 'power', '#5a6aa0', 60, 'Запасает 5 МДж излишков и отдаёт ночью.', 50),
     I('reactor', 'Атомный реактор', 'power', '#3ac04a', 2000, '10 МВт на урановых твэлах.', 5),
     I('turret', 'Пулемётная турель', 'combat', '#7a7a5a', 40, 'Стреляет магазинами патронов. Дальность 18.', 50),
@@ -77,7 +78,7 @@ export const ITEM: Record<string, ItemDef> = Object.fromEntries(ITEMS.map(i => [
 
 // ---------------------------------------------------------------- buildings
 export type BKind = 'belt' | 'underground' | 'splitter' | 'inserter' | 'pole' | 'chest' | 'tank' | 'miner' | 'furnace' | 'assembler'
-    | 'pumpjack' | 'offshore' | 'lab' | 'generator' | 'solar' | 'accumulator' | 'reactor' | 'turret' | 'wall' | 'repair' | 'radar' | 'lamp';
+    | 'pumpjack' | 'offshore' | 'lab' | 'generator' | 'solar' | 'accumulator' | 'reactor' | 'turret' | 'wall' | 'wind' | 'repair' | 'radar' | 'lamp';
 export interface BuildingDef {
     id: string; kind: BKind; w: number; h: number; hp: number;
     power: number;          // kW drawn when working (0 = no electricity)
@@ -109,6 +110,7 @@ export const BUILDINGS: BuildingDef[] = [
     B('generator', 'generator', 3, 3, 300, 0, 900, { burner: true, light: 2 }),
     B('steam-engine', 'generator', 3, 3, 400, 0, 1800, { burner: true }),
     B('solar', 'solar', 3, 3, 200, 0, 60),
+    B('wind-turbine', 'wind', 2, 2, 250, 0, 150),
     B('accumulator', 'accumulator', 2, 2, 150, 0, 300),
     B('reactor', 'reactor', 4, 4, 800, 0, 10000, { light: 5 }),
     B('turret', 'turret', 2, 2, 400, 0, 0),
@@ -181,6 +183,7 @@ export const RECIPES: Recipe[] = [
     R('generator', 1, 2, [['iron-plate', 10], ['gear', 5], ['stone', 10]]),
     R('steam-engine', 1, 3, [['gear', 8], ['iron-plate', 10], ['steel', 5]], 'craft', true),
     R('solar', 1, 10, [['steel', 5], ['circuit', 15], ['copper-plate', 5]], 'craft', true),
+    R('wind-turbine', 1, 8, [['steel', 8], ['gear', 10], ['circuit', 5]], 'craft', true),
     R('accumulator', 1, 10, [['iron-plate', 2], ['battery', 5]], 'craft', true),
     R('reactor', 1, 8, [['steel', 200], ['adv-circuit', 100], ['brick', 200]], 'craft', true),
     R('lamp', 1, 0.5, [['circuit', 1], ['cable', 3], ['iron-plate', 1]], 'craft', true)
@@ -205,7 +208,7 @@ export const TECHS: Tech[] = [
     T('steel', 'Сталелитейное производство', 'Металлургия', { 'sci-red': 50 }, [], ['steel'], 'Выплавка стали.'),
     T('scouting', 'Разведка', 'Логистика', { 'sci-red': 40, 'sci-green': 20 }, ['logsci'], ['radar'], 'Радары для разведки территории.'),
     T('military2', 'Военное дело 2', 'Военные технологии', { 'sci-red': 50, 'sci-green': 50 }, ['defense', 'logsci', 'steel'], ['ammo-ap', 'sci-mil', 'armor'], 'Бронебойные патроны, броня, военный пакет.', { damage: 0.2 }),
-    T('solar', 'Солнечная энергия', 'Электричество', { 'sci-red': 100, 'sci-green': 100 }, ['steel', 'logsci'], ['solar'], 'Солнечные панели.'),
+    T('solar', 'Солнечная энергия', 'Электричество', { 'sci-red': 100, 'sci-green': 100 }, ['steel', 'logsci'], ['solar', 'wind-turbine'], 'Солнечные панели и ветрогенераторы.'),
     T('oil', 'Нефтедобыча', 'Химия', { 'sci-red': 100, 'sci-green': 100 }, ['steam', 'steel', 'logsci'], ['pumpjack', 'refinery', 'petroleum'], 'Нефтекачалки и НПЗ.'),
     T('plastics', 'Пластмассы', 'Химия', { 'sci-red': 100, 'sci-green': 100 }, ['oil'], ['chem-plant', 'plastic', 'sulfur'], 'Химзаводы, пластик и сера.'),
     T('electronics', 'Продвинутая электроника', 'Автоматизация', { 'sci-red': 120, 'sci-green': 120 }, ['plastics'], ['adv-circuit', 'engine'], 'Продвинутые схемы и двигатели.'),

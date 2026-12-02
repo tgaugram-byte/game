@@ -1,11 +1,11 @@
-import Phaser from 'phaser';
 import { ITEM, ITEMS, RECIPES, RECIPE, TECHS, TECH, BUILDING, CHUNK, ORES, SMELT_BY_INPUT, GROUND_NAMES, SCIENCE } from '../data/defs';
 import { iconUrl } from '../art/sprites';
 import { audio } from '../core/audio';
 import { Saves, Settings, SaveMeta } from '../core/save';
 import { hashSeed } from '../core/noise';
 import { ckey, Ent, DAY } from '../sim/world';
-import type { GameScene } from '../scenes/GameScene';
+import type { GameView } from '../render/view';
+export interface App { startGame(seed: number, save?: any): void; toMenu(): void; view: GameView | null }
 
 const $ = (s: string, r: ParentNode = document) => r.querySelector(s) as HTMLElement;
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
@@ -24,11 +24,11 @@ type Panel = 'inventory' | 'research' | 'stats' | 'energy' | 'settings' | 'help'
  * selected building, production statistics, power networks, settings, saves, help.
  */
 export class UI {
-    g: GameScene | null = null;
+    g: GameView | null = null;
     panel: Panel = null; building: Ent | null = null; overUI = false;
     private craftTab = 0; private savesMode: 'load' | 'save' = 'load'; private refreshT = 0; private mapT = 0; private bigMap = false;
     private root = $('#ui');
-    constructor(private game: Phaser.Game) {
+    constructor(private app: App) {
         this.root.innerHTML = TEMPLATE;
         document.addEventListener('pointermove', e => { this.overUI = (e.target as HTMLElement).tagName !== 'CANVAS'; const t = $('#tip'); if (!t.classList.contains('hidden')) { t.style.left = Math.min(innerWidth - 300, e.clientX + 16) + 'px'; t.style.top = Math.min(innerHeight - t.offsetHeight - 8, e.clientY + 16) + 'px'; } });
         document.addEventListener('mouseover', e => { const el = (e.target as HTMLElement).closest('[data-tip]') as HTMLElement | null; this.tip(el?.dataset.tip || null); });
@@ -59,15 +59,12 @@ export class UI {
     }
     private start(seed: number, save?: any) {
         $('#mainmenu').classList.add('hidden'); $('#hud').classList.remove('hidden'); this.hidePanels(); this.panel = null;
-        const sm = this.game.scene;
-        if (sm.isActive('game')) sm.stop('game');
-        sm.stop('menu');
-        sm.start('game', { seed, save });
+        this.app.startGame(seed, save);
     }
-    toMenu() { this.game.scene.stop('game'); this.game.scene.start('menu'); this.showMenu(); }
+    toMenu() { this.app.toMenu(); this.showMenu(); }
 
     // ================================================================== game hookup
-    attach(g: GameScene) {
+    attach(g: GameView) {
         this.g = g;
         const hb = $('#hotbar'); hb.innerHTML = '';
         for (let i = 0; i < 10; i++) {
@@ -280,9 +277,11 @@ export class UI {
             <label class="row"><span>Музыка</span><input type="range" min="0" max="1" step="0.05" value="${v.music}" data-v="music"></label>
             <label class="row"><span>Звуки</span><input type="range" min="0" max="1" step="0.05" value="${v.sfx}" data-v="sfx"></label>
             <label class="row"><span>Автосохранение</span><select data-s="autosave">${[[0, 'Выключено'], [1, 'Каждую минуту'], [3, 'Каждые 3 мин'], [5, 'Каждые 5 мин'], [10, 'Каждые 10 мин']].map(([k, t]) => `<option value="${k}" ${s.autosave === k ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+            <label class="row"><span>Графика</span><select data-s="quality">${[['ultra', 'Ультра: тени 4K, AO, свечение'], ['high', 'Высокая: тени, AO, свечение'], ['medium', 'Средняя: тени, свечение'], ['low', 'Низкая: для слабых ПК']].map(([k, t]) => `<option value="${k}" ${s.quality === k ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
             <label class="row"><span>Подсказки при старте</span><input type="checkbox" data-s="hints" ${s.hints ? 'checked' : ''}></label>`;
         $('#p-settings .body').querySelectorAll('[data-v]').forEach(i => (i as HTMLInputElement).oninput = () => { (audio.vol as any)[(i as HTMLElement).dataset.v!] = +(i as HTMLInputElement).value; audio.applyVol(); });
         ($('#p-settings .body').querySelector('[data-s=autosave]') as HTMLSelectElement).onchange = e => { s.autosave = +(e.target as HTMLSelectElement).value; Settings.save(); };
+        ($('#p-settings .body').querySelector('[data-s=quality]') as HTMLSelectElement).onchange = e => { s.quality = (e.target as HTMLSelectElement).value as any; Settings.save(); this.app.view?.applyQuality(); };
         ($('#p-settings .body').querySelector('[data-s=hints]') as HTMLInputElement).onchange = e => { s.hints = (e.target as HTMLInputElement).checked; Settings.save(); };
     }
     private renderPause() {
@@ -318,10 +317,10 @@ const TEMPLATE = `
     <button data-m="credits">Авторы<small>кто сделал игру</small></button>
     <button data-m="exit">Выход<small>закрыть игру</small></button>
   </nav>
-  <div class="ver">v0.1 · этап 1–10 · WebGL · Phaser 3</div>
+  <div class="ver">v0.2 · 3D · three.js · PBR · GTAO · Bloom</div>
 </div>
 <div id="newgame" class="modal hidden"><div class="box"><h3>Новый мир</h3><p class="dim">Мир генерируется по сиду: одинаковый сид — одинаковая карта.</p><label class="row"><span>Сид</span><input id="seedIn"></label><div class="btns"><button id="seedRnd">Случайный</button><button id="seedGo" class="primary">Начать</button><button data-close>Отмена</button></div></div></div>
-<div id="credits" class="modal hidden"><div class="box"><h3>Авторы</h3><p><b>Industrial Frontier</b> — оригинальная игра в жанре автоматизации производства.</p><p>Дизайн, код, графика, звук и музыка: Blip (ИИ-ассистент Town) по заданию Tg augram.</p><p class="dim">Вся графика и звук генерируются процедурно прямо в браузере. Движок: Phaser 3 (MIT). Сборка: Vite + TypeScript.</p><div class="btns"><button data-close>Закрыть</button></div></div></div>
+<div id="credits" class="modal hidden"><div class="box"><h3>Авторы</h3><p><b>Industrial Frontier</b> — оригинальная игра в жанре автоматизации производства.</p><p>Дизайн, код, графика, звук и музыка: Blip (ИИ-ассистент Town) по заданию Tg augram.</p><p class="dim">Вся графика и звук генерируются процедурно прямо в браузере. Рендер: three.js (MIT), PBR-материалы, текстуры земли и металла — фотоскан ambientCG (CC0). Сборка: Vite + TypeScript.</p><div class="btns"><button data-close>Закрыть</button></div></div></div>
 
 <div id="hud" class="hidden">
   <div id="topbar"><div id="res"></div><div id="pwr" data-open="energy"></div><div id="clock"></div><div id="rmini" data-open="research"></div>
@@ -343,7 +342,7 @@ const TEMPLATE = `
     <p><kbd>W A S D</kbd> ходить · <kbd>ЛКМ</kbd> строить / открыть здание · зажать <kbd>ПКМ</kbd> добыть руду, срубить дерево, разобрать здание</p>
     <p><kbd>1–0</kbd> панель быстрого строительства (ПКМ по ячейке — закрепить предмет) · <kbd>R</kbd> повернуть · <kbd>Q</kbd> убрать предмет / взять образец здания</p>
     <p><kbd>E</kbd> инвентарь и крафт · <kbd>T</kbd> исследования · <kbd>P</kbd> статистика · <kbd>Y</kbd> энергосети · <kbd>M</kbd> большая карта · <kbd>F</kbd> собрать предметы с лент · <kbd>G</kbd> боевой дрон</p>
-    <p>Колесо мыши — масштаб · зажать колесо — двигать камеру · <kbd>Пробел</kbd> вернуть камеру к персонажу · <kbd>Esc</kbd> меню</p>
+    <p>Колесо мыши — масштаб · зажать колесо — двигать камеру · Shift+колесо (или Alt+ЛКМ) — вращать камеру · <kbd>Z</kbd>/<kbd>X</kbd> — поворот · <kbd>Пробел</kbd> вернуть камеру к персонажу · <kbd>Esc</kbd> меню</p>
     <h5>С чего начать</h5><p>1) Поставьте твёрдотопливные буры на уголь и железо, загрузите в них уголь. 2) Руду — в каменные печи (манипуляторами или вручную). 3) Сделайте угольную электростанцию, столбы, электрические буры и лабораторию. 4) Красные пакеты → исследования. 5) Готовьте турели: враги атакуют, когда завод растёт, а ночью — чаще.</p>
   </div></section>
 </div>

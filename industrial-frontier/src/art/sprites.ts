@@ -121,6 +121,7 @@ const P: Record<string, Painter> = {
     wall: g => { block(g, 0, 0, 32, 32, '#8f8f8a', 8); g.fillStyle = 'rgba(0,0,0,.2)'; g.fillRect(0, 11, 32, 1); g.fillRect(15, 0, 1, 11); g.fillRect(8, 11, 1, 13); g.fillRect(24, 11, 1, 13); },
     'repair-station': g => { block(g, 2, 2, 60, 60, '#4a8a4a', 8); circle(g, 32, 26, 16, '#2a4a2a'); g.fillStyle = '#e8f0e8'; g.fillRect(28, 16, 8, 20); g.fillRect(22, 22, 20, 8); hazard(g, 2, 48, 60, 4); },
     radar: g => { block(g, 3, 3, 90, 90, '#5a8a90', 10); circle(g, 48, 42, 26, '#3a5a60'); vents(g, 12, 70, 24, 3); lamp(g, 84, 12, '#ff5a3a'); },
+    'wind-turbine': g => { g.fillStyle = 'rgba(0,0,0,.3)'; g.beginPath(); g.ellipse(36, 50, 14, 6, 0, 0, 7); g.fill(); g.fillStyle = '#c8ccd2'; g.fillRect(29, 14, 6, 38); circle(g, 32, 16, 6, '#e8ecf0'); g.fillStyle = '#f2f4f6'; for (const a of [0, 2.094, 4.188]) { g.save(); g.translate(32, 16); g.rotate(a - 1.57); g.beginPath(); g.moveTo(-2, 0); g.lineTo(2, 0); g.lineTo(1, 26); g.lineTo(-1, 26); g.fill(); g.restore(); } },
     lamp: g => { g.fillStyle = 'rgba(0,0,0,.3)'; g.beginPath(); g.ellipse(18, 27, 7, 3, 0, 0, 7); g.fill(); g.fillStyle = '#4a4a50'; g.fillRect(14, 10, 4, 18); circle(g, 16, 10, 7, '#e8e0c0'); }
 };
 /** Splitter / undergrounds / belts are drawn facing EAST; sprites are rotated for other directions. */
@@ -258,20 +259,4 @@ export function icon(id: string): HTMLCanvasElement { return ICON_CACHE[id] || (
 const ICON_URL: Record<string, string> = {};
 export function iconUrl(id: string): string { return ICON_URL[id] || (ICON_URL[id] = icon(id).toDataURL()); }
 
-/** Register every texture in Phaser. */
-export function registerTextures(scene: Phaser.Scene) {
-    const T = scene.textures;
-    const add = (key: string, c: HTMLCanvasElement) => { if (T.exists(key)) T.remove(key); T.addCanvas(key, c); };
-    for (const b of Object.keys(P)) add('b_' + b, buildingCanvas(b));
-    const bf = T.addCanvas('belt', beltFrames())!; for (let f = 0; f < 8; f++) bf.add(f, 0, f * TILE, 0, TILE, TILE);
-    add('ug_in', underground(false)); add('ug_out', underground(true)); add('b_splitter', splitter());
-    for (const [k, [w, h, p]] of Object.entries(OV)) { const [c, g] = canvas(w, h); p(g, w, h); add(k, c); }
-    const pf = T.addCanvas('player', playerFrames())!; pf.add(0, 0, 0, 0, 32, 32); pf.add(1, 0, 32, 0, 32, 32);
-    for (const k of ['crawler', 'spitter', 'brute'] as const) { const c = bugFrames(k), s = c.height; const t = T.addCanvas('bug_' + k, c)!; t.add(0, 0, 0, 0, s, s); t.add(1, 0, s, 0, s, s); }
-    add('drone', droneFrame());
-    // item icons (32 px for UI and big displays) and a 12 px atlas for items on belts (Blitter)
-    const [ac, ag] = canvas(12 * ITEMS.length, 12);
-    ITEMS.forEach((it, i) => { add('i_' + it.id, icon(it.id)); ag.drawImage(icon(it.id), i * 12, 0, 12, 12); });
-    const at = T.addCanvas('items_s', ac)!; ITEMS.forEach((it, i) => at.add(it.id, 0, i * 12, 0, 12, 12));
-}
 void R;

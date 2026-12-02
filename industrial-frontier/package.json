@@ -1,6 +1,6 @@
 {
   "name": "industrial-frontier",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -9,6 +9,12 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit"
   },
-  "dependencies": { "phaser": "3.80.1" },
-  "devDependencies": { "typescript": "5.4.5", "vite": "5.2.11" }
+  "dependencies": {
+    "three": "0.160.0"
+  },
+  "devDependencies": {
+    "typescript": "5.4.5",
+    "vite": "5.2.11",
+    "@types/three": "0.160.0"
+  }
 }

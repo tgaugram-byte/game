@@ -187,7 +187,7 @@ export class World {
             case 'tank': e.store = new Inv(50, i => FLUIDS.has(i)); break;
             case 'underground': if (!restoring) this.pairUnderground(e); break;
         }
-        if (['pole', 'generator', 'solar', 'accumulator', 'reactor'].includes(e.kind) || def.power > 0) this.netsDirty = true;
+        if (['pole', 'generator', 'solar', 'wind', 'accumulator', 'reactor'].includes(e.kind) || def.power > 0) this.netsDirty = true;
         this.hooks.added(e);
         return e;
     }
@@ -293,6 +293,8 @@ export class World {
 
     // ------------------------------------------------------------------ tick
     daylight() { const t = (this.time % DAY) / DAY; return Math.max(0, Math.min(1, 0.5 + 0.75 * Math.cos(t * Math.PI * 2))); }
+    /** Wind strength 0.25..1, changes slowly over time. */
+    wind() { return 0.62 + 0.25 * Math.sin(this.time * 0.013) + 0.13 * Math.sin(this.time * 0.071 + 1.3); }
     isNight() { return this.daylight() < 0.25; }
     tick(dt: number) {
         this.time += dt; this.playTime += dt;
@@ -473,7 +475,7 @@ export class World {
         for (const n of this.nets) for (const p of n.poles) for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) area.set(tkey(p.x + i, p.y + j), n.id);
         for (const e of this.ents) {
             e.net = -1; if (e.kind === 'pole') { e.net = id.get(e)!; continue; }
-            const isGen = ['generator', 'solar', 'reactor'].includes(e.kind), isAcc = e.kind === 'accumulator';
+            const isGen = ['generator', 'solar', 'wind', 'reactor'].includes(e.kind), isAcc = e.kind === 'accumulator';
             if (!isGen && !isAcc && !(e.def.power > 0)) continue;
             outer: for (let j = 0; j < e.h; j++) for (let i = 0; i < e.w; i++) { const n = area.get(tkey(e.x + i, e.y + j)); if (n !== undefined) { e.net = n; break outer; } }
             if (e.net < 0) { e.sat = 0; continue; }
@@ -482,6 +484,7 @@ export class World {
     }
     private genCap(g: Ent): number {
         if (g.kind === 'solar') return g.def.speed * this.daylight();
+        if (g.kind === 'wind') return g.def.speed * this.wind();
         if (g.kind === 'reactor') { if (g.fuelE <= 0) { const f = g.fuel!.first(); if (f) { g.fuel!.remove(f); g.fuelE = ITEM[f].fuel!; this.record(f, 1, true); } } return g.fuelE > 0 ? g.def.speed : 0; }
         if (g.fuelE <= 0) { const f = g.fuel!.first(); if (f) { g.fuel!.remove(f); g.fuelE = ITEM[f].fuel!; this.record(f, 1, true); } }
         if (g.input && g.water <= 0) { if (g.input.remove('water')) { g.water = 10; this.record('water', 1, true); } }
@@ -497,7 +500,7 @@ export class World {
             n.demand = demand; n.cap = cap + accCap; n.supply = genUsed + accUsed;
             // fuel burn proportional to load; solar is free
             const load = cap > 0 ? genUsed / cap : 0;
-            n.gens.forEach((g, i) => { g.working = caps[i] > 0 && load > 0.01; if (g.kind !== 'solar' && caps[i] > 0) { g.fuelE -= caps[i] * load * dt / 1000; if (g.input) g.water -= load * dt; } g.status = caps[i] > 0 ? `Выдаёт ${Math.round(caps[i] * load)} кВт` : g.kind === 'solar' ? 'Ночь' : 'Нет топлива'; });
+            n.gens.forEach((g, i) => { g.working = caps[i] > 0 && load > 0.01; if (g.kind !== 'solar' && g.kind !== 'wind' && caps[i] > 0) { g.fuelE -= caps[i] * load * dt / 1000; if (g.input) g.water -= load * dt; } g.status = caps[i] > 0 ? `Выдаёт ${Math.round(caps[i] * load)} кВт` : g.kind === 'solar' ? 'Ночь' : g.kind === 'wind' ? 'Штиль' : 'Нет топлива'; });
             // accumulators: discharge evenly, then charge with the surplus
             let surplus = cap - genUsed; n.charge = 0; n.chargeMax = 0;
             for (const a of n.accs) {

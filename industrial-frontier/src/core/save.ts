@@ -33,7 +33,7 @@ export const Saves = {
     last(): string | null { return localStorage.getItem('if.last'); }
 };
 export const Settings = {
-    data: { autosave: 3, showGrid: false, hints: true },
+    data: { autosave: 3, showGrid: false, hints: true, quality: 'high' as 'ultra' | 'high' | 'medium' | 'low' },
     load() { try { Object.assign(this.data, JSON.parse(localStorage.getItem('if.settings') || '{}')); } catch { /* defaults */ } return this.data; },
     save() { localStorage.setItem('if.settings', JSON.stringify(this.data)); }
 };
