@@ -8,9 +8,9 @@ export interface Placement { model: string; level: LevelId; x: number; z: number
 
 export const PLACEMENTS: Placement[] = [
     // F10 tenant room (player start)
-    { model: 'GothicBed_01', level: 'F', x: 10.05, z: 11.95, rot: -90, fit: 2.1 },
+    { model: 'GothicBed_01', level: 'F', x: 9.85, z: 12.05, rot: -90, fit: 2.05 },
     { model: 'ClassicNightstand_01', level: 'F', x: 10.65, z: 10.85, rot: 180, fit: 0.5, id: 'nightstand_tenant' },
-    { model: 'GothicCabinet_01', level: 'F', x: 7.42, z: 11.9, rot: 90, fit: 1.15, id: 'wardrobe_tenant', movable: true },
+    { model: 'GothicCabinet_01', level: 'F', x: 7.38, z: 12.2, rot: 90, fit: 1.1, id: 'wardrobe_tenant', movable: true },
     // F11 guest room (resident 6)
     { model: 'GothicBed_01', level: 'F', x: 16.9, z: 11.95, rot: -90, fit: 2.1 },
     { model: 'ClassicNightstand_01', level: 'F', x: 15.5, z: 12.6, rot: 180, fit: 0.5 },

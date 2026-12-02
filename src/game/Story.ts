@@ -163,11 +163,13 @@ export class Story {
             this.wardrobe = { entity: w.entity, body, start: w.entity.getPosition().clone(), t: this.flags.has('wardrobe_moved') ? 1 : 0, moving: false, center: w.center, half: w.half };
             this.syncWardrobe();
             const pos = new pc.Vec3(w.center.x + w.half.x, w.center.y, w.center.z);
+            const label = this.flags.has('wardrobe_seen') ? 'Сдвинуть шкаф' : 'Осмотреть шкаф';
+            void label;
             this.ix.add({
                 id: 'wardrobe', pos: () => pos, radius: 0.5,
-                label: () => this.flags.has('wardrobe_moved') ? null : this.flags.has('wardrobe_seen') ? 'Отодвинуть шкаф' : 'Осмотреть шкаф',
+                label: () => this.flags.has('wardrobe_moved') ? null : this.flags.has('wardrobe_seen') ? 'Сдвинуть шкаф' : 'Осмотреть шкаф',
                 act: () => {
-                    if (!this.flags.has('wardrobe_seen')) { this.flags.add('wardrobe_seen'); bus.emit('toast', { text: 'Из-за шкафа тянет холодом. Его можно отодвинуть.' }); return; }
+                    if (!this.flags.has('wardrobe_seen')) { this.flags.add('wardrobe_seen'); bus.emit('toast', { text: 'Из-за шкафа тянет холодом. Его можно сдвинуть вдоль стены.' }); return; }
                     this.flags.add('wardrobe_moved'); this.wardrobe!.moving = true;
                     bus.emit('sfx', { name: 'furniture', pos: [pos.x, pos.y, pos.z] });
                     bus.emit('noise', { pos: [pos.x, pos.y, pos.z], radius: 9, source: 'furniture' });
@@ -180,7 +182,7 @@ export class Story {
     private syncWardrobe() {
         const w = this.wardrobe!;
         const e = w.t * w.t * (3 - 2 * w.t);
-        const p = w.start.clone().add(new pc.Vec3(0.95 * e, 0, 0));
+        const p = w.start.clone().add(new pc.Vec3(0, 0, -1.05 * e)); // slides along the wall, stays flush
         w.entity.setPosition(p);
         const off = w.center.clone().sub(w.start);
         const c = p.clone().add(off);
@@ -197,9 +199,9 @@ export class Story {
             const c = w.entity.getPosition().clone().add(w.center.clone().sub(w.start));
             const p = this.playerPos();
             const r = 0.3;
-            const inZ = p.z > c.z - w.half.z - r && p.z < c.z + w.half.z + r;
-            const front = c.x + w.half.x;
-            if (inZ && p.x > c.x - w.half.x && p.x < front + r) this.pushPlayer(front + r + 0.02 - p.x, 0);
+            const inX = p.x > c.x - w.half.x - r && p.x < c.x + w.half.x + r;
+            const lead = c.z - w.half.z; // north edge, the side it moves towards
+            if (inX && p.z < c.z && p.z > lead - r) this.pushPlayer(0, lead - r - 0.02 - p.z);
             if (w.t >= 1) { w.moving = false; this.unstuckPlayer(); }
         }
     }

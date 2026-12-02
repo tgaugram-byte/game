@@ -140,7 +140,7 @@ export const OPENINGS: Opening[] = [
     { id: 'door_tenant', level: 'F', axis: 'h', at: 10.5, c: 9, w: D, h: DH, kind: 'door', rooms: ['F6', 'F10'], locked: true },
     { id: 'door_guest', level: 'F', axis: 'h', at: 10.5, c: 15, w: D, h: DH, kind: 'door', rooms: ['F6', 'F11'] },
     // Loose back panel of the tenant's wardrobe (tutorial escape route, docs/LEVEL_DESIGN.md section 7).
-    { id: 'passage_wardrobe', level: 'F', axis: 'v', at: 7, c: 11.9, w: 0.7, h: 1.8, kind: 'secret', rooms: ['F9', 'F10'], locked: true },
+    { id: 'passage_wardrobe', level: 'F', axis: 'v', at: 7, c: 12.25, w: 0.7, h: 1.8, kind: 'secret', rooms: ['F9', 'F10'], locked: true },
     { id: 'win_nursery_n', level: 'F', axis: 'h', at: 0, c: 3.5, w: 1.3, h: 1.4, sill: 0.8, kind: 'window', rooms: ['F2', 'outside'] },
     { id: 'win_nursery_w', level: 'F', axis: 'v', at: 0, c: 2.5, w: 1.1, h: 1.4, sill: 0.8, kind: 'window', rooms: ['F2', 'outside'] },
     { id: 'win_hall_f', level: 'F', axis: 'h', at: 0, c: 8.75, w: 1.2, h: 1.5, sill: 0.8, kind: 'window', rooms: ['F1', 'outside'] },
@@ -180,7 +180,7 @@ export const PARTITIONS: Partition[] = [
 ];
 
 /** Player start (tenant room, night 1). */
-export const PLAYER_START = { x: 9.0, z: 12.0, level: 'F' as LevelId, yaw: 0 };
+export const PLAYER_START = { x: 8.3, z: 11.1, level: 'F' as LevelId, yaw: 90 };
 
 export function roomAt(level: LevelId, x: number, z: number): Room | undefined {
     return ROOMS.find(r => r.level === level && x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1);

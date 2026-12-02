@@ -42,8 +42,6 @@ export class Game {
     private levelEntities: Record<LevelId, pc.Entity[]> = { B: [], G: [], F: [] };
     private lampsByLevel: { level: LevelId; light: pc.Entity; fixture: pc.Entity; shadow: boolean; refresh: number }[] = [];
     private visibleLevel: LevelId | null = null;
-    private resScale = 1;
-    private lowFpsTime = 0; private highFpsTime = 0;
     private pendingLights: Parameters<Game['buildLights']>[0] = [];
     private flicker: { light: pc.LightComponent; base: number; bulb: pc.StandardMaterial; t: number }[] = [];
 
@@ -121,6 +119,8 @@ export class Game {
         const scene = app.scene;
         scene.ambientLight = new pc.Color(0.028, 0.032, 0.046);
         scene.clusteredLightingEnabled = true;
+        scene.lighting.cells = new pc.Vec3(10, 4, 10);
+        scene.lighting.maxLightsPerCell = 8;
         scene.lighting.shadowsEnabled = true;
         scene.lighting.cookiesEnabled = true;
         scene.lighting.cookieAtlasResolution = 512;
@@ -219,6 +219,8 @@ export class Game {
                     const target = o.axis === 'h' ? new pc.Vec3(o.c, LEVELS[o.level].y, o.at - out * 2.2) : new pc.Vec3(o.at - out * 2.2, LEVELS[o.level].y, o.c);
                     e.lookAt(target); e.rotateLocal(-90, 0, 0);
                     this.app.root.addChild(e);
+                    this.lampsByLevel.push({ level: o.level, light: e, fixture: e, shadow: false, refresh: 0 });
+                    this.visibleLevel = null;
                 }
             });
         }
@@ -285,7 +287,7 @@ export class Game {
         } else if (this.hud && this.input.interact) this.hud.closeNote();
         this.input.endFrame();
         this.fpsT += rawDt; this.fpsN++;
-        if (this.fpsT >= 0.5) { this.fps = this.fpsN / this.fpsT; this.fpsT = 0; this.fpsN = 0; this.adaptResolution(0.5); }
+        if (this.fpsT >= 0.5) { this.fps = this.fpsN / this.fpsT; this.fpsT = 0; this.fpsN = 0; }
         this.updateVisibility(rawDt);
         if (this.debugEl) {
             const p = this.player.position;
@@ -312,20 +314,6 @@ export class Game {
         for (const l of this.lampsByLevel) {
             if (l.refresh > 0) { l.refresh -= dt; l.light.light!.shadowUpdateMode = pc.SHADOWUPDATE_THISFRAME; }
         }
-    }
-
-    /** Touch devices: lower the render resolution when FPS stays under 28, raise it back above 50. */
-    private adaptResolution(dt: number) {
-        if (!isTouch() || this.paused) return;
-        if (this.fps < 28) { this.lowFpsTime += dt; this.highFpsTime = 0; } else if (this.fps > 50) { this.highFpsTime += dt; this.lowFpsTime = 0; } else { this.lowFpsTime = 0; this.highFpsTime = 0; }
-        const q = QUALITY[this.settings.quality];
-        const set = (s: number) => {
-            this.resScale = pc.math.clamp(s, 0.6, 1);
-            this.app.graphicsDevice.maxPixelRatio = Math.min(window.devicePixelRatio, 2) * q.pixelRatio * this.resScale;
-            this.app.resizeCanvas();
-        };
-        if (this.lowFpsTime >= 3) { this.lowFpsTime = 0; set(this.resScale - 0.1); }
-        if (this.highFpsTime >= 6 && this.resScale < 1) { this.highFpsTime = 0; set(this.resScale + 0.1); }
     }
 
     /** Realistic torch beam: hot centre, reflector ring, dimmer spill and a little lens dirt. */
