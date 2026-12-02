@@ -79,7 +79,7 @@ const cold: [number, number, number] = [0.85, 0.95, 0.85];
 export const ROOMS: Room[] = [
     // ---------- Ground floor ----------
     { id: 'G1', name: 'Тамбур', level: 'G', x0: 7, z0: 11, x1: 10.5, z1: 13, floor: 'tiles_vestibule', wall: 'plaster_nicotine', ceiling: 'plaster_nicotine', surface: 'tile', acoustic: 'hard', lamp: null },
-    { id: 'G2', name: 'Главный холл', level: 'G', x0: 7, z0: 0, x1: 10.5, z1: 11, floor: 'parquet', wall: 'wallpaper_ochre', ceiling: 'plaster_nicotine', surface: 'wood', acoustic: 'hard', lamp: { color: warm, intensity: 0.9, offset: [8.2, 7.5] } },
+    { id: 'G2', name: 'Главный холл', level: 'G', x0: 7, z0: 0, x1: 10.5, z1: 11, floor: 'parquet', wall: 'wallpaper_ochre', ceiling: 'plaster_nicotine', surface: 'wood', acoustic: 'hard', lamp: { color: warm, intensity: 0.6, offset: [7.95, 7.2] } },
     { id: 'G3', name: 'Кухня', level: 'G', x0: 0, z0: 0, x1: 7, z1: 5, floor: 'tiles_floor', wall: 'plaster_white', ceiling: 'plaster_nicotine', surface: 'tile', acoustic: 'hard', lamp: { color: bulb, intensity: 0.8 } },
     { id: 'G4', name: 'Кладовая', level: 'G', x0: 0, z0: 5, x1: 2.5, z1: 8, floor: 'planks_dark', wall: 'plaster_raw', ceiling: 'plaster_raw', surface: 'wood_creaky', acoustic: 'closet', lamp: null },
     { id: 'G5', name: 'Ванная', level: 'G', x0: 2.5, z0: 5, x1: 7, z1: 8, floor: 'tiles_floor', wall: 'tiles_wall_green', ceiling: 'plaster_white', surface: 'tile', acoustic: 'tile', lamp: null },

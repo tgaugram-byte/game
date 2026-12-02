@@ -41,6 +41,9 @@ export class PlayerController {
     speed = 0;
     private tmp = new pc.Vec3();
     private stuckTime = 0;
+    /** When set, the player is inside a hiding spot: no movement, camera at this pose. */
+    hidden: { pos: pc.Vec3; yaw: number; exit: pc.Vec3 } | null = null;
+    frozen = false;
     private idleT = 0;
 
     constructor(private app: pc.AppBase, private physics: Physics, private input: InputManager, private quality: { flashShadowRes: number; flashShadowType: number }) {}
@@ -81,6 +84,9 @@ export class PlayerController {
         return R.ColliderDesc.capsule(h / 2 - PLAYER.radius, PLAYER.radius);
     }
 
+    hide(pos: pc.Vec3, yaw: number, exit: pc.Vec3) { this.hidden = { pos, yaw, exit }; this.yaw = yaw; this.pitch = 0; if (this.crouched) this.setCrouch(false); }
+    unhide() { if (!this.hidden) return; const e = this.hidden.exit; this.hidden = null; this.teleport(e.x, e.y, e.z); }
+
     teleport(x: number, y: number, z: number, yaw?: number, pitch?: number) {
         this.body.setTranslation({ x, y: y + this.currentHeight() / 2 + 0.02, z }, true);
         this.body.setNextKinematicTranslation({ x, y: y + this.currentHeight() / 2 + 0.02, z });
@@ -100,6 +106,12 @@ export class PlayerController {
         this.yaw -= inp.look.x * sens;
         this.pitch = pc.math.clamp(this.pitch - inp.look.y * sens, -85, 85);
 
+        if (this.hidden || this.frozen) {
+            this.speed = 0; this.vel.set(0, 0, 0);
+            if (this.hidden) { this.yaw = pc.math.clamp(this.yaw, this.hidden.yaw - 60, this.hidden.yaw + 60); }
+            this.syncCamera(dt, 'walk');
+            return;
+        }
         // --- crouch toggle (stand only if there is head room)
         if (inp.crouchToggle) this.setCrouch(!this.crouched);
 
@@ -237,7 +249,8 @@ export class PlayerController {
         const bobY = -Math.abs(Math.sin(this.stepPhase)) * bv * amt + bv * amt * 0.5;
         const bobX = Math.sin(this.stepPhase) * bh * amt;
         const roll = Math.sin(this.stepPhase) * br * amt;
-        this.root.setPosition(p.x, p.y, p.z);
+        if (this.hidden) this.root.setPosition(this.hidden.pos.x, this.hidden.pos.y - this.eyeH + 1.45, this.hidden.pos.z);
+        else this.root.setPosition(p.x, p.y, p.z);
         this.root.setEulerAngles(0, this.yaw, 0);
         // subtle breathing sway when standing still (stronger when out of breath)
         this.idleT += dt;

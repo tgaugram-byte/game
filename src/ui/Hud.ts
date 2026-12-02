@@ -53,5 +53,46 @@ export class Hud {
     }
     closeNote() { this.note.classList.add('hidden'); this.noteOpen = false; }
 
+    /** 4-digit keypad overlay. Resolves with the entered code or null if cancelled. */
+    keypad(onBeep: () => void): Promise<string | null> {
+        return new Promise(res => {
+            const el = document.createElement('div'); el.className = 'note';
+            let code = '';
+            el.innerHTML = `<div class="keypad"><div class="kp-screen">____</div>${[1, 2, 3, 4, 5, 6, 7, 8, 9, 'C', 0, 'OK'].map(k => `<button class="kp-key" data-k="${k}">${k}</button>`).join('')}<button class="kp-close">Отойти</button></div>`;
+            const screen = el.querySelector('.kp-screen') as HTMLElement;
+            const done = (v: string | null) => { el.remove(); this.noteOpen = false; res(v); };
+            el.querySelectorAll('.kp-key').forEach(b => b.addEventListener('pointerdown', e => {
+                e.stopPropagation(); onBeep();
+                const k = (b as HTMLElement).dataset.k!;
+                if (k === 'C') code = ''; else if (k === 'OK') { done(code); return; } else if (code.length < 4) code += k;
+                screen.textContent = code.padEnd(4, '_');
+            }));
+            el.querySelector('.kp-close')!.addEventListener('pointerdown', e => { e.stopPropagation(); done(null); });
+            el.querySelector('.keypad')!.addEventListener('pointerdown', e => e.stopPropagation());
+            el.addEventListener('pointerdown', () => done(null));
+            this.noteOpen = true;
+            if (document.pointerLockElement) document.exitPointerLock();
+            this.note.parentElement!.appendChild(el);
+        });
+    }
+
+    /** Title menu. Resolves 'continue' | 'new'. */
+    static menu(root: HTMLElement, canContinue: boolean): Promise<'continue' | 'new'> {
+        return new Promise(res => {
+            const el = document.createElement('div'); el.className = 'screen';
+            el.innerHTML = `<h1>The Last Resident</h1><div class="sub">Дом №9, Рябиновый спуск</div><div class="menu-col">${canContinue ? '<button class="mbtn" data-a="continue">Продолжить</button>' : ''}<button class="mbtn" data-a="new">Новая игра</button></div><div class="hint">Наушники рекомендуются. Он слышит лучше, чем видит.</div>`;
+            el.querySelectorAll('[data-a]').forEach(b => b.addEventListener('click', () => { el.classList.add('hidden'); setTimeout(() => el.remove(), 900); res((b as HTMLElement).dataset.a as 'continue' | 'new'); }));
+            root.appendChild(el);
+        });
+    }
+
+    ending(title: string, text: string, onRestart: () => void) {
+        const el = document.createElement('div'); el.className = 'screen ending';
+        el.innerHTML = `<h1>${title}</h1><p class="end-text">${text.replace(/\n/g, '<br>')}</p><button class="mbtn">Начать заново</button>`;
+        el.querySelector('button')!.addEventListener('click', onRestart);
+        this.note.parentElement!.appendChild(el);
+        if (document.pointerLockElement) document.exitPointerLock();
+    }
+
     fadeTo(opacity: number, ms = 800) { this.fade.style.transition = `opacity ${ms}ms`; this.fade.style.opacity = String(opacity); }
 }

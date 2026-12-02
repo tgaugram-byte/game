@@ -12,6 +12,7 @@ export interface GameEvents {
     'enemy:state': { state: string };
     'player:caught': {};
     'toast': { text: string; ms?: number };
+    'power': { on: boolean };
 }
 type Handler<T> = (payload: T) => void;
 

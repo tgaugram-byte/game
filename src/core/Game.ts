@@ -18,6 +18,9 @@ import { Hud } from '../ui/Hud';
 import { Story } from '../game/Story';
 import { ROOMS, levelOfY, type LevelId } from '../level/LevelData';
 import { buildLamp, type LampKind } from '../world/Lamps';
+import { NavGraph } from '../enemy/NavGraph';
+import { Enemy, type PlayerView } from '../enemy/Enemy';
+import { roomAt } from '../level/LevelData';
 
 export class Game {
     app!: pc.AppBase;
@@ -39,8 +42,10 @@ export class Game {
     audio = new AudioManager();
     hud!: Hud;
     story!: Story;
+    nav!: NavGraph;
+    enemy?: Enemy;
     private levelEntities: Record<LevelId, pc.Entity[]> = { B: [], G: [], F: [] };
-    private lampsByLevel: { level: LevelId; light: pc.Entity; fixture: pc.Entity; shadow: boolean; refresh: number }[] = [];
+    private lampsByLevel: { level: LevelId; light: pc.Entity; fixture: pc.Entity; shadow: boolean; refresh: number; circuit2?: boolean }[] = [];
     private visibleLevel: LevelId | null = null;
     private pendingLights: Parameters<Game['buildLights']>[0] = [];
     private flicker: { light: pc.LightComponent; base: number; bulb: pc.StandardMaterial; t: number }[] = [];
@@ -75,8 +80,11 @@ export class Game {
             this.app.start();
             (window as any).__game = this;
             (window as any).__ready = true;
-            const cont = Story.hasSave() && !new URLSearchParams(location.search).has('new');
-            await loading.waitForTap();
+            let cont = Story.hasSave() && !new URLSearchParams(location.search).has('new');
+            loading.hide();
+            const choice = await Hud.menu(this.ui, cont);
+            if (choice === 'new') Story.clearSave();
+            cont = choice === 'continue';
             this.audio.start();
             this.hud = new Hud(this.ui, isTouch());
             this.hud.onAct = () => { this.input.interact = true; };
@@ -84,7 +92,15 @@ export class Game {
                 () => this.player.position, () => this.player.crouched, () => this.input.run);
             this.story.pushPlayer = (dx, dz) => this.player.nudge(dx, dz);
             this.story.unstuckPlayer = () => this.player.unstuck();
+            this.story.hidePlayer = (pos, yaw, exit) => this.player.hide(pos, yaw, exit);
+            this.story.onHide = spot => this.enemy?.playerHid(spot);
             this.story.init(cont);
+            this.nav = new NavGraph(this.physics).build();
+            this.enemy = new Enemy(this.app, this.physics, this.nav, this.doors, () => this.playerView());
+            this.enemy.spawn(new pc.Vec3(13.4, 0, 10.6), 'Idle', cont ? 15 : 45);
+            this.applyNight();
+            bus.on('player:caught', () => this.onCaught());
+            bus.on('power', () => { this.visibleLevel = null; });
             bus.on('player:room', e => { const r = ROOMS.find(x => x.id === e.id); if (r) this.audio.setAcoustic(r.acoustic); });
             bus.on('player:footstep', e => bus.emit('noise', { pos: e.pos, radius: e.mode === 'run' ? 14 : e.mode === 'crouch' ? 1.5 : (e.surface === 'wood_creaky' ? 8 : 5), source: 'step' }));
             this.hud.toast(cont ? `Ночь ${this.story.night}. Продолжение.` : 'Ночь 1. Дверь заперта снаружи.', 4000);
@@ -197,7 +213,7 @@ export class Game {
             // Lamps and walls are static: render their shadow map once, and again only when a nearby door moves.
             if (shadows) e.light!.shadowUpdateMode = pc.SHADOWUPDATE_THISFRAME;
             const lvl = ROOMS.find(r => r.id === l.room)!.level;
-            this.lampsByLevel.push({ level: lvl, light: e, fixture: fx.root, shadow: shadows, refresh: 0 });
+            this.lampsByLevel.push({ level: lvl, light: e, fixture: fx.root, shadow: shadows, refresh: 0, circuit2: flickerRooms.has(l.room) });
             if (flickerRooms.has(l.room)) this.flicker.push({ light: e.light!, base: l.intensity * 1.25, bulb: fx.bulbMat, t: Math.random() * 10 });
         }
         // Moonlight: one shadowed directional on high/ultra; elsewhere narrow cold spots behind every window.
@@ -280,7 +296,20 @@ export class Game {
         const cam = this.player.camera;
         const cp = cam.getPosition(), fw = cam.forward;
         this.audio.setListener(cp, fw);
-        if (this.hud && !this.hud.noteOpen) {
+        if (this.enemy && this.story && !this.story.ended) {
+            this.enemy.update(Math.min(rawDt, 0.05));
+            const e = this.enemy, ep = e.pos;
+            const head = new pc.Vec3(ep.x, ep.y + 1.6, ep.z);
+            const d = head.clone().sub(cp); const len = Math.max(0.01, d.length()); d.mulScalar(1 / len);
+            const hit = this.physics.ray(cp, d, len, this.player.collider);
+            const occl = hit !== null && hit < len - 0.4;
+            const tension = e.isChasing ? 1 : Math.max(0, 1 - len / 12) * (e.state === 'Investigate' || e.state === 'Search' ? 0.8 : 0.45);
+            this.audio.updateEnemy(ep, e.state === 'Suspicious', tension, occl);
+        }
+        if (this.hud && this.player.hidden) {
+            this.hud.setPrompt('Выйти из шкафа');
+            if (this.input.interact) this.player.unhide();
+        } else if (this.hud && !this.hud.noteOpen) {
             const it = this.ix.update(cp, fw, this.player.collider);
             this.hud.setPrompt(it ? it.label() : null);
             if (this.input.interact && it) it.act();
@@ -291,8 +320,43 @@ export class Game {
         this.updateVisibility(rawDt);
         if (this.debugEl) {
             const p = this.player.position;
-            this.debugEl.textContent = `FPS ${this.fps.toFixed(0)}  ${this.settings.quality}\npos ${p.x.toFixed(2)} ${p.y.toFixed(2)} ${p.z.toFixed(2)}\nroom ${this.player.roomId} ${this.player.roomName()}\nstamina ${this.player.stamina.toFixed(1)}  grounded ${this.player.grounded}\ntris ${this.stats.triangles}  colliders ${this.stats.colliders}`;
+            this.debugEl.textContent = `FPS ${this.fps.toFixed(0)}  ${this.settings.quality}\npos ${p.x.toFixed(2)} ${p.y.toFixed(2)} ${p.z.toFixed(2)}\nroom ${this.player.roomId} ${this.player.roomName()}\nstamina ${this.player.stamina.toFixed(1)}  grounded ${this.player.grounded}\ntris ${this.stats.triangles}  colliders ${this.stats.colliders}\nenemy ${this.enemy?.state ?? '-'}  night ${this.story?.night ?? 1}  nav ${this.nav?.nodes.length ?? 0}`;
         }
+    }
+
+    private playerView(): PlayerView {
+        const p = this.player.position, eye = this.player.camera.getPosition();
+        const room = roomAt(levelOfY(p.y + 0.1), p.x, p.z);
+        const circuit2 = !!room && ['F6', 'B1', 'B4'].includes(room.id);
+        const lit = (this.player.flashlightOn && this.player.battery > 0) || (!!room?.lamp && (!circuit2 || !!this.story?.flags.has('power')));
+        return { pos: p, eye, crouched: this.player.crouched, hidden: !!this.player.hidden, lit, collider: this.player.collider };
+    }
+
+    private applyNight() {
+        if (!this.enemy) return;
+        const n = this.story.night - 1;
+        this.enemy.hearMult = 1 + 0.15 * n;
+        this.enemy.speedMult = 1 + 0.05 * n;
+    }
+
+    /** Caught: no death. Fade, next night, wake up in the tenant room (docs/GAME_DESIGN.md 4.7). */
+    private onCaught() {
+        if (this.story.ended) return;
+        this.player.frozen = true;
+        this.audio.play('caught');
+        this.hud.fadeTo(1, 500);
+        setTimeout(() => {
+            this.story.night++;
+            if (this.story.night > 5) { this.story.ending('bad'); return; }
+            this.player.unhide();
+            this.player.frozen = false;
+            this.player.teleport(PLAYER_START.x, LEVELS.F.y, PLAYER_START.z, PLAYER_START.yaw, 0);
+            this.enemy!.spawn(new pc.Vec3(13.4, 0, 10.6), 'Idle', 12);
+            this.applyNight();
+            this.story.save(); this.story.updateObjective();
+            this.hud.fadeTo(0, 1800);
+            this.hud.toast(`Ночь ${this.story.night}. Вы снова в своей комнате. Он стал внимательнее.`, 4500);
+        }, 1600);
     }
 
     /** Hide floors (geometry, furniture, lamps) the player cannot see from where they stand. */
@@ -306,7 +370,7 @@ export class Game {
                 for (const e of this.props.byLevel[k]) e.enabled = show[k];
             }
             for (const l of this.lampsByLevel) {
-                const on = show[l.level];
+                const on = show[l.level] && (!l.circuit2 || !!this.story?.flags.has('power'));
                 l.light.enabled = on; l.fixture.enabled = on;
                 if (on && l.shadow) l.refresh = 0.2;
             }

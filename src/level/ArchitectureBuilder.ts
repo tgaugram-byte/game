@@ -133,6 +133,9 @@ export class ArchitectureBuilder {
         caps = { start: false, end: false }, bottomVisible = false, topVisible = false) {
         if (y1 - y0 < EPS) return;
         this.wallCount++;
+        // 4 mm overlap with neighbours: no sub-pixel cracks (sparkling dots) between pieces
+        if (!caps.start) s0 -= 0.004;
+        if (!caps.end) s1 += 0.004;
         const capS = caps.start ? neg : null, capE = caps.end ? neg : null;
         const top = topVisible ? neg : null, bot = bottomVisible ? neg : null;
         if (axis === 'h') {
@@ -208,11 +211,11 @@ export class ArchitectureBuilder {
         }
         // Slab edges around holes in this level's floor
         for (const h of holes) {
-            const yb = L.y - SLAB;
-            this.mb.box([h.x0, yb, h.z0], [h.x1, L.y, h.z1], { px: null });
-            this.mb.polygon('plaster_white', [[h.x0, yb, h.z0], [h.x1, yb, h.z0], [h.x1, L.y, h.z0]], [0, 0, 1]);
-            for (const [z, n] of [[h.z0, 1], [h.z1, -1]] as const) this.mb.polygon('wood_trim', [[h.x0, yb, z], [h.x1, yb, z], [h.x1, L.y, z], [h.x0, L.y, z]], [0, 0, n]);
-            this.mb.polygon('wood_trim', [[h.x0, yb, h.z0], [h.x0, yb, h.z1], [h.x0, L.y, h.z1], [h.x0, L.y, h.z0]], [1, 0, 0]);
+            // Solid fascia boards that overlap floor and ceiling by a few mm, so the hole edge has no cracks.
+            const yb = L.y - SLAB - 0.01, yt = L.y + 0.003, k = 0.03;
+            this.mb.box([h.x0 - k, yb, h.z0 - k], [h.x0 + 0.004, yt, h.z1 + k], { px: 'wood_trim', ny: 'wood_trim', py: 'wood_trim' });
+            this.mb.box([h.x0, yb, h.z0 - k], [h.x1, yt, h.z0 + 0.004], { pz: 'wood_trim', ny: 'wood_trim', py: 'wood_trim' });
+            this.mb.box([h.x0, yb, h.z1 - 0.004], [h.x1, yt, h.z1 + k], { nz: 'wood_trim', ny: 'wood_trim', py: 'wood_trim' });
         }
     }
 
@@ -312,7 +315,7 @@ export class ArchitectureBuilder {
         // stringer on the open (west) side
         const rail = (y0: number, y1: number, xa: number, xb: number, mat: string) =>
             this.mb.extrudeX(mat, [[s.fromZ, s.yLow + y0], [s.toZ, s.yHigh + y0], [s.toZ, s.yHigh + y1], [s.fromZ, s.yLow + y1]], xa, xb);
-        rail(-0.28, 0.06, s.x0, s.x0 + 0.04, TRIM);
+        rail(-0.3, 0.07, s.x0 - 0.006, s.x0 + 0.045, TRIM);
         if (s.railWest) {
             rail(0.86, 0.93, s.x0 + 0.01, s.x0 + 0.09, 'wood_rail');
             // newel post at the bottom

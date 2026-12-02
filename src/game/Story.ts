@@ -1,5 +1,5 @@
 import * as pc from 'playcanvas';
-import { LEVELS, type LevelId } from '../level/LevelData';
+import { LEVELS, ROOMS, type LevelId } from '../level/LevelData';
 import type { DoorSystem, Door } from '../world/Doors';
 import type { InteractionSystem } from '../world/Interaction';
 import type { PropSystem } from '../world/Props';
@@ -7,7 +7,7 @@ import type { Physics } from '../physics/Physics';
 import type { Hud } from '../ui/Hud';
 import { bus } from '../core/EventBus';
 
-interface ItemDef { id: string; name: string; level: LevelId; x: number; y: number; z: number; kind: 'key' | 'note'; title?: string; text?: string; }
+interface ItemDef { id: string; name: string; level: LevelId; x: number; y: number; z: number; kind: 'key' | 'note'; title?: string; text?: string; on?: string; }
 
 /** Notes are original writing (docs/GAME_DESIGN.md, section 2). */
 const ITEMS: ItemDef[] = [
@@ -17,6 +17,11 @@ const ITEMS: ItemDef[] = [
         text: '...третью ночь он стоит у моей двери и слушает. Не стучит. Просто дышит, а в коробке на груди гудит лампа.\n\nЗа шкафом в моей комнате отходит задняя стенка, я нашёл щель в чулан. Если он снова запрёт дверь, уйду через неё.\n\nВходная дверь заперта на три замка. Один навесной, ключ он носит с собой или держит у кровати. Второй кодовый, работает от электричества. Свет в подвале он выключил. Третий...\n\nОн говорит, что у меня красивый голос.' },
     { id: 'note_study', name: 'Записка из кабинета', level: 'G', x: 3.0, y: 0.8, z: 12.35, kind: 'note', title: 'Рабочий журнал, лист 41',
         text: 'Запись шестая не годится. Слишком низкий тембр, Ида так не говорила.\n\nНужен новый жилец. Объявление то же: «Сдаётся комната. Тихий дом. Недорого.»\n\nКод на двери поменять на дату заезда седьмого. Её я не забуду.' },
+    { id: 'note_receipt', name: 'Квитанция', level: 'F', x: 10.62, y: 0, z: 10.9, kind: 'note', on: 'nightstand_tenant', title: 'Квитанция об оплате',
+        text: 'Дом №9, Рябиновый спуск.\nКомната на втором этаже, с мебелью.\n\nЖилец №7.\nДата заезда: {DATE}.\nОплачено за месяц вперёд.\n\nПодпись хозяина: Х. Оррин' },
+    { id: 'note_tape', name: 'Записка у щитка', level: 'B', x: 10.2, y: 0.01, z: 1.2, kind: 'note', title: 'Записка у щитка',
+        text: 'Второй предохранитель держу в погребе, на стеллаже. Без него наверху не работает дверная панель и магнитофон в кабинете.\nСвет в подвале не включать без нужды. Она не любила яркий свет.' },
+    { id: 'fuse', name: 'Предохранитель', level: 'B', x: 3.4, y: 0, z: 1.6, kind: 'key', on: 'shelf_cellar' },
     { id: 'key_basement', name: 'Ключ от подвала', level: 'G', x: 3.75, y: 0.79, z: 2.8, kind: 'key' },
     { id: 'key_study', name: 'Ключ от кабинета', level: 'F', x: 15.5, y: 0.6, z: 12.6, kind: 'key' },
     { id: 'key_nursery', name: 'Ключ от детской', level: 'G', x: 3.9, y: 0.8, z: 12.1, kind: 'key' },
@@ -25,13 +30,18 @@ const ITEMS: ItemDef[] = [
 
 const DOOR_KEYS: Record<string, string> = { door_basement: 'key_basement', door_study: 'key_study', door_nursery: 'key_nursery' };
 
-interface SaveData { v: 1; items: string[]; flags: string[]; doors: Record<string, { locked: boolean; open: boolean }>; night: number; }
+interface SaveData { v: 1; items: string[]; flags: string[]; doors: Record<string, { locked: boolean; open: boolean }>; night: number; code: string; }
 const SAVE_KEY = 'tlr.save.v1';
 
 export class Story {
     items = new Set<string>();
     flags = new Set<string>();
     night = 1;
+    /** Front-door code = the tenant's arrival date (DDMM), generated per new game. */
+    code = (() => { const d = 3 + Math.floor(Math.random() * 25), m = 1 + Math.floor(Math.random() * 11); return String(d).padStart(2, '0') + String(m).padStart(2, '0'); })();
+    onHide: (spot: pc.Vec3) => void = () => undefined;
+    hidePlayer: (pos: pc.Vec3, yaw: number, exit: pc.Vec3) => void = () => undefined;
+    ended = false;
     private itemEntities = new Map<string, pc.Entity>();
     private wardrobe?: { entity: pc.Entity; body: ReturnType<Physics['createKinematicBox']>['body']; start: pc.Vec3; t: number; moving: boolean; center: pc.Vec3; half: pc.Vec3 };
 
@@ -51,6 +61,8 @@ export class Story {
         this.spawnItems();
         this.setupDoors();
         this.setupWardrobe();
+        this.setupPuzzles();
+        this.setupHiding();
         this.updateObjective();
         this.refreshInventory();
     }
@@ -61,9 +73,14 @@ export class Story {
         for (const it of ITEMS) {
             if (this.items.has(it.id) || (it.kind === 'note' && this.flags.has('read_' + it.id) && false)) continue;
             const e = new pc.Entity(it.id);
-            const y = LEVELS[it.level].y + it.y;
+            const host = it.on ? this.props.entities.get(it.on) : undefined;
+            const y = host ? host.center.y + host.half.y + 0.005 : LEVELS[it.level].y + it.y;
+            if (host) { it.x = host.center.x + (it.kind === 'note' ? -0.05 : 0.05); it.z = host.center.z; }
             e.setPosition(it.x, y, it.z);
-            if (it.kind === 'note') {
+            if (it.id === 'fuse') {
+                const fm = new pc.StandardMaterial(); fm.diffuse = new pc.Color(0.85, 0.82, 0.75); fm.gloss = 0.6; fm.update();
+                e.addComponent('render', { type: 'cylinder', material: fm }); e.setLocalScale(0.035, 0.08, 0.035); e.setEulerAngles(0, 0, 90); e.translate(0, 0.02, 0);
+            } else if (it.kind === 'note') {
                 e.addComponent('render', { type: 'box', material: paper, castShadows: false });
                 e.setLocalScale(0.21, 0.003, 0.29); e.setEulerAngles(0, Math.random() * 40 - 20, 0);
             } else {
@@ -87,7 +104,7 @@ export class Story {
     private pick(it: ItemDef) {
         if (it.kind === 'note') {
             bus.emit('sfx', { name: 'paper' });
-            this.hud.showNote(it.title ?? it.name, it.text ?? '');
+            this.hud.showNote(it.title ?? it.name, (it.text ?? '').replace('{DATE}', `${this.code.slice(0, 2)}.${this.code.slice(2)}.1986`));
             this.flags.add('read_' + it.id);
         } else {
             this.items.add(it.id);
@@ -116,7 +133,12 @@ export class Story {
     private doorLabel(d: Door): string | null {
         if (d.moving) return null;
         const id = d.o.id;
-        if (id === 'door_front') return this.flags.has('padlock_off') ? 'Осмотреть замки' : this.items.has('key_brass') ? 'Снять навесной замок' : 'Осмотреть дверь';
+        if (id === 'door_front') {
+            if (this.flags.has('door_open')) return null;
+            if (!this.flags.has('padlock_off')) return this.items.has('key_brass') ? 'Снять навесной замок' : 'Осмотреть дверь';
+            if (!this.flags.has('keypad_ok')) return this.flags.has('power') ? 'Ввести код' : 'Кодовая панель';
+            return 'Отодвинуть засов';
+        }
         if (id === 'door_tenant' && d.locked) return this.sideOf(d) > 0 ? 'Заперто снаружи' : 'Отодвинуть засов';
         if (d.locked) {
             if (d.keyId && this.items.has(d.keyId)) return 'Отпереть';
@@ -132,9 +154,23 @@ export class Story {
             if (this.items.has('key_brass') && !this.flags.has('padlock_off')) {
                 this.flags.add('padlock_off'); bus.emit('sfx', { name: 'unlock', pos: p });
                 bus.emit('toast', { text: 'Навесной замок снят. Осталось ещё два: кодовый и засов.', ms: 4500 });
+            } else if (this.flags.has('padlock_off') && this.flags.has('power') && !this.flags.has('keypad_ok')) {
+                void this.hud.keypad(() => bus.emit('sfx', { name: 'beep', pos: p })).then(code => {
+                    if (code === null) return;
+                    if (code === this.code) { this.flags.add('keypad_ok'); bus.emit('sfx', { name: 'unlock', pos: p }); bus.emit('toast', { text: 'Панель мигнула зелёным. Остался засов.' }); }
+                    else { bus.emit('door:locked', { id, pos: p }); bus.emit('toast', { text: 'Панель коротко пискнула. Неверно.' }); bus.emit('noise', { pos: p, radius: 6, source: 'keypad' }); }
+                    this.updateObjective(); this.save();
+                });
+                return;
+            } else if (this.flags.has('keypad_ok')) {
+                this.flags.add('door_open'); d.locked = false;
+                bus.emit('sfx', { name: 'bolt', pos: p });
+                bus.emit('noise', { pos: p, radius: 16, source: 'bolt' });
+                bus.emit('toast', { text: 'Засов поддался. Дверь открыта. Бегите.' });
+                setTimeout(() => d.setOpen(true, this.playerPos(), 'slow'), 1100);
             } else {
                 bus.emit('door:locked', { id, pos: p });
-                bus.emit('toast', { text: this.flags.has('padlock_off') ? 'Кодовая панель без питания. Тяжёлый засов не поддаётся.' : 'Три замка: навесной, кодовая панель и тяжёлый засов.', ms: 4500 });
+                bus.emit('toast', { text: this.flags.has('padlock_off') ? 'Кодовая панель не горит: в доме нет питания. Засов без кода не сдвинуть.' : 'Три замка: навесной, кодовая панель и тяжёлый засов.', ms: 4500 });
                 this.flags.add('seen_front');
             }
             this.updateObjective(); this.save();
@@ -190,7 +226,94 @@ export class Story {
         w.body.setTranslation({ x: c.x, y: c.y, z: c.z }, true);
     }
 
+    private setupPuzzles() {
+        // Fuse box in the basement
+        const fb = this.props.entities.get('fusebox');
+        const fpos = fb ? fb.center.clone().add(new pc.Vec3(0, 0, 0.15)) : new pc.Vec3(9.75, -1.3, 0.3);
+        this.ix.add({
+            id: 'fusebox', pos: () => fpos, radius: 0.3,
+            label: () => this.flags.has('power') ? null : this.items.has('fuse') ? 'Вставить предохранитель' : 'Щиток',
+            act: () => {
+                if (!this.items.has('fuse')) { bus.emit('toast', { text: 'В щитке пустое гнездо. Не хватает предохранителя.' }); return; }
+                this.flags.add('power'); this.items.delete('fuse'); this.refreshInventory();
+                bus.emit('sfx', { name: 'power_on', pos: [fpos.x, fpos.y, fpos.z] });
+                bus.emit('noise', { pos: [fpos.x, fpos.y, fpos.z], radius: 30, source: 'power' });
+                bus.emit('power', { on: true });
+                bus.emit('toast', { text: 'Щелчок. Где-то наверху загудела проводка. Он это услышал.', ms: 4500 });
+                this.updateObjective(); this.save();
+            }
+        });
+        // Tape recorder in the study
+        const tp = this.props.entities.get('desk_study');
+        const tpos = tp ? new pc.Vec3(3.1, tp.center.y + tp.half.y + 0.1, 12.3) : new pc.Vec3(3.1, 0.9, 12.3);
+        const lines = [
+            'Голос Оррина, запись: «Сеанс двенадцатый. Тише... вот так.»',
+            '«Ида говорила тише. Слушай, как она говорила.»',
+            '«Седьмой приехал сегодня. Хороший голос. Я записал дату, как всегда.»',
+            '«Код двери будет его датой. Число и месяц. Чтобы не забыть, кого я жду.»',
+            '«Квитанция у него на тумбочке. Он даже не прочитал её.»'
+        ];
+        this.ix.add({
+            id: 'tape', pos: () => tpos, radius: 0.25,
+            label: () => this.flags.has('power') ? 'Включить магнитофон' : 'Магнитофон',
+            act: () => {
+                if (!this.flags.has('power')) { bus.emit('toast', { text: 'Магнитофон молчит. В доме нет питания.' }); return; }
+                bus.emit('noise', { pos: [tpos.x, tpos.y, tpos.z], radius: 8, source: 'tape' });
+                lines.forEach((l, i) => setTimeout(() => bus.emit('toast', { text: l, ms: 3600 }), i * 3800));
+                this.flags.add('heard_tape'); this.updateObjective(); this.save();
+            }
+        });
+    }
+
+    /** Wardrobes you can hide in. He only checks one if he saw you get in. */
+    private setupHiding() {
+        for (const id of ['wardrobe_master', 'wardrobe_guest', 'wardrobe_study', 'wardrobe_tenant']) {
+            const w = this.props.entities.get(id);
+            if (!w) continue;
+            const level = w.center.y < -0.3 ? 'B' : w.center.y < 2.9 ? 'G' : 'F';
+            const room = ROOMS.find(r => r.level === level && w.center.x > r.x0 && w.center.x < r.x1 && w.center.z > r.z0 && w.center.z < r.z1);
+            const rc = room ? new pc.Vec3((room.x0 + room.x1) / 2, 0, (room.z0 + room.z1) / 2) : w.center;
+            const depthX = w.half.x < w.half.z;
+            const dir = depthX ? new pc.Vec3(Math.sign(rc.x - w.center.x) || 1, 0, 0) : new pc.Vec3(0, 0, Math.sign(rc.z - w.center.z) || 1);
+            const depth = depthX ? w.half.x : w.half.z;
+            const floorY = LEVELS[level as LevelId].y;
+            const front = () => { const c = this.currentCenter(id, w); const v = c.clone().add(dir.clone().mulScalar(depth + 0.05)); v.y = floorY + 1.0; return v; };
+            this.ix.add({
+                id: 'hide_' + id, pos: front, radius: 0.45,
+                label: () => (id === 'wardrobe_tenant' && !this.flags.has('wardrobe_moved')) ? null : 'Спрятаться в шкаф',
+                act: () => {
+                    const c = this.currentCenter(id, w);
+                    const inside = new pc.Vec3(c.x, floorY + 1.45, c.z);
+                    const exit = c.clone().add(dir.clone().mulScalar(depth + 0.45)); exit.y = floorY;
+                    const yaw = Math.atan2(-dir.x, -dir.z) * pc.math.RAD_TO_DEG;
+                    this.hidePlayer(inside, yaw, exit);
+                    this.onHide(inside);
+                    bus.emit('sfx', { name: 'door_close', pos: [c.x, floorY + 1, c.z], gain: 0.4 });
+                    bus.emit('noise', { pos: [c.x, floorY, c.z], radius: 3, source: 'hide' });
+                }
+            });
+        }
+    }
+
+    private currentCenter(id: string, w: { entity: pc.Entity; center: pc.Vec3 }) {
+        if (id === 'wardrobe_tenant' && this.wardrobe) return this.wardrobe.entity.getPosition().clone().add(this.wardrobe.center.clone().sub(this.wardrobe.start));
+        return w.center;
+    }
+
+    ending(kind: 'dawn' | 'bad') {
+        if (this.ended) return;
+        this.ended = true;
+        Story.clearSave();
+        const restart = () => { location.href = location.pathname + '?new'; };
+        if (kind === 'dawn') this.hud.ending('Рассвет', `Вы выходите во двор. Туман, мокрая трава, где-то за забором первый трамвай.\n\nЗа спиной в доме щёлкает радиоприёмник, и чей-то голос, очень похожий на ваш, тихо говорит: «Тише... я тебя слышу».\n\nНочей пережито: ${this.night}.`, restart);
+        else this.hud.ending('Седьмой голос', 'Пятая ночь. Вы больше не просыпаетесь в своей комнате.\n\nВ кабинете крутится новая бобина. На ней девочка говорит вашим голосом.', restart);
+    }
+
     update(dt: number) {
+        if (!this.ended && this.flags.has('door_open')) {
+            const p = this.playerPos();
+            if (p.z > 13.25 && p.y > -0.5 && p.y < 1.5) this.ending('dawn');
+        }
         if (this.wardrobe?.moving) {
             this.wardrobe.t = Math.min(1, this.wardrobe.t + dt / 1.4);
             this.syncWardrobe();
@@ -210,14 +333,16 @@ export class Story {
         let o = 'Выбраться из комнаты';
         if (this.flags.has('wardrobe_moved')) o = 'Осмотреть дом и найти выход';
         if (this.flags.has('seen_front')) o = 'Входная дверь: найти ключ от навесного замка';
-        if (this.flags.has('padlock_off')) o = 'Входная дверь: включить питание и узнать код';
+        if (this.flags.has('padlock_off')) o = this.flags.has('power') ? 'Входная дверь: узнать код' : 'Входная дверь: включить питание (подвал)';
+        if (this.flags.has('keypad_ok')) o = 'Отодвинуть засов и уйти';
+        if (this.flags.has('door_open')) o = 'Бежать';
         this.hud.setObjective(`Ночь ${this.night} · ${o}`);
     }
 
     save() {
         const doors: SaveData['doors'] = {};
         for (const d of this.doors.doors.values()) doors[d.o.id] = { locked: d.locked, open: d.open };
-        const data: SaveData = { v: 1, items: [...this.items], flags: [...this.flags], doors, night: this.night };
+        const data: SaveData = { v: 1, items: [...this.items], flags: [...this.flags], doors, night: this.night, code: this.code };
         try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); } catch { /* storage unavailable */ }
     }
 
@@ -225,7 +350,7 @@ export class Story {
         try {
             const d = JSON.parse(localStorage.getItem(SAVE_KEY) ?? 'null') as SaveData | null;
             if (!d || d.v !== 1) return;
-            d.items.forEach(i => this.items.add(i)); d.flags.forEach(f => this.flags.add(f)); this.night = d.night;
+            d.items.forEach(i => this.items.add(i)); d.flags.forEach(f => this.flags.add(f)); this.night = d.night; if (d.code) this.code = d.code;
             for (const [id, s] of Object.entries(d.doors)) {
                 const door = this.doors.get(id); if (!door) continue;
                 door.locked = s.locked;

@@ -152,6 +152,43 @@ export class AudioManager {
         for (let i = 0; i < 3; i++) { this.burst(p, 0.04, 3000, 4, 0.25, 'bandpass', i * 0.09); this.thump(p, 160, 0.05, 0.15, i * 0.09); }
     }
 
+    private hum?: { pan: PannerNode; gain: GainNode };
+    private tension?: { gain: GainNode; beat: number; next: number };
+
+    /** Valve hum of Orrin's hearing amplifier: always on, positional. Louder when he "listens". */
+    updateEnemy(pos: { x: number; y: number; z: number }, listening: boolean, tension: number, occluded: boolean) {
+        if (!this.ready) return;
+        const c = this.ctx, t = c.currentTime;
+        if (!this.hum) {
+            const pan = this.panner([pos.x, pos.y, pos.z], 1.0); pan.rolloffFactor = 1.8; pan.maxDistance = 12;
+            const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3000; lp.connect(pan);
+            const gain = c.createGain(); gain.gain.value = 0.05; gain.connect(lp);
+            for (const [f, g] of [[50, 1], [100, 0.6], [150, 0.35], [250, 0.15]] as const) {
+                const o = c.createOscillator(); o.type = 'sine'; o.frequency.value = f * (1 + Math.random() * 0.003);
+                const og = c.createGain(); og.gain.value = g; o.connect(og); og.connect(gain); o.start();
+            }
+            const hiss = c.createBufferSource(); hiss.buffer = this.noise; hiss.loop = true;
+            const hf = c.createBiquadFilter(); hf.type = 'bandpass'; hf.frequency.value = 5000; hf.Q.value = 0.7;
+            const hg = c.createGain(); hg.gain.value = 0.12; hiss.connect(hf); hf.connect(hg); hg.connect(gain); hiss.start();
+            this.hum = { pan, gain };
+            (this.hum as any).lp = lp;
+            // tension bed: low pulsing drone + heartbeat
+            const tg = c.createGain(); tg.gain.value = 0; tg.connect(this.amb);
+            for (const f of [41.2, 43.7, 61.7]) { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; const lp2 = c.createBiquadFilter(); lp2.type = 'lowpass'; lp2.frequency.value = 160; o.connect(lp2); lp2.connect(tg); o.start(); }
+            this.tension = { gain: tg, beat: 0, next: 0 };
+        }
+        this.hum.pan.positionX.setTargetAtTime(pos.x, t, 0.05); this.hum.pan.positionY.setTargetAtTime(pos.y + 1.4, t, 0.05); this.hum.pan.positionZ.setTargetAtTime(pos.z, t, 0.05);
+        this.hum.gain.gain.setTargetAtTime(listening ? 0.12 : 0.05, t, 0.3);
+        (this.hum as any).lp.frequency.setTargetAtTime(occluded ? 700 : 3500, t, 0.15);
+        const T = this.tension!;
+        T.gain.gain.setTargetAtTime(Math.max(0, tension - 0.15) * 0.22, t, 0.6);
+        if (tension > 0.35 && t > T.next) {
+            const rate = 0.95 - tension * 0.45;
+            this.thump(this.amb, 48, 0.18, 0.25 * tension); this.thump(this.amb, 44, 0.16, 0.18 * tension, 0.17);
+            T.next = t + rate;
+        }
+    }
+
     play(name: string, pos?: [number, number, number], gain = 1) {
         if (!this.ready) return;
         const dest: AudioNode = pos ? this.panner(pos) : this.sfx;
@@ -163,6 +200,16 @@ export class AudioManager {
             case 'furniture': this.burst(dest, 0.9, 300, 0.5, 0.35 * gain, 'lowpass'); this.creak(dest, 0.9, 0.08 * gain); break;
             case 'switch': this.burst(dest, 0.02, 4000, 2, 0.3 * gain); break;
             case 'power_on': this.thump(dest, 45, 0.6, 0.5 * gain); this.burst(dest, 0.4, 200, 0.5, 0.2 * gain, 'lowpass'); break;
+            case 'orrin_step': this.burst(dest, 0.12, 500, 0.7, 0.16 * gain, 'lowpass'); this.thump(dest, 60, 0.1, 0.14 * gain); break;
+            case 'orrin_step_run': this.burst(dest, 0.12, 700, 0.7, 0.3 * gain, 'lowpass'); this.thump(dest, 55, 0.12, 0.3 * gain); break;
+            case 'orrin_alert': this.burst(dest, 0.5, 1800, 6, 0.06 * gain, 'bandpass'); this.burst(dest, 0.6, 600, 2, 0.05 * gain, 'bandpass', 0.15); break;
+            case 'chase_start': {
+                const c = this.ctx, t = c.currentTime;
+                for (const f of [55, 58.3, 82.4, 116.5]) { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f, t); o.frequency.linearRampToValueAtTime(f * 1.06, t + 1.4); const g = c.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.07, t + 0.08); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.6); const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 900; o.connect(lp); lp.connect(g); g.connect(this.sfx); o.start(t); o.stop(t + 1.7); }
+                break;
+            }
+            case 'caught': this.burst(dest, 1.2, 300, 0.5, 0.6 * gain, 'lowpass'); this.thump(dest, 35, 1.0, 0.7 * gain); break;
+            case 'bolt': for (let i = 0; i < 3; i++) { this.thump(dest, 90 - i * 10, 0.2, 0.4, i * 0.35); this.burst(dest, 0.25, 900, 1, 0.3, 'lowpass', i * 0.35); } break;
             case 'beep': { const c = this.ctx, t = c.currentTime; const o = c.createOscillator(); o.frequency.value = 1200; const g = c.createGain(); g.gain.setValueAtTime(0.08 * gain, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12); o.connect(g); g.connect(dest); o.start(t); o.stop(t + 0.15); break; }
         }
     }
@@ -180,7 +227,7 @@ export class AudioManager {
             const o = c.createOscillator(); o.frequency.value = f;
             const og = c.createGain(); og.gain.value = g; o.connect(og); og.connect(this.amb); o.start();
         }
-        this.clockPan = this.panner([8.0, 1.4, 0.6], 1.0);
+        this.clockPan = this.panner([7.35, 1.6, 0.55], 1.0);
         let tick = 0;
         setInterval(() => {
             if (c.state !== 'running') return;

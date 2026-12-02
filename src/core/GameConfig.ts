@@ -5,7 +5,7 @@ export type QualityLevel = 'low' | 'medium' | 'high' | 'ultra';
 /** docs/PERFORMANCE.md section 3. */
 export const QUALITY: Record<QualityLevel, { pixelRatio: number; anisotropy: number; flashShadowRes: number; flashShadowType: number; moonShadows: boolean; antialias: boolean }> = {
     low: { pixelRatio: 0.6, anisotropy: 1, flashShadowRes: 512, flashShadowType: pc.SHADOW_PCF1_32F, moonShadows: false, antialias: false },
-    medium: { pixelRatio: 0.75, anisotropy: 2, flashShadowRes: 1024, flashShadowType: pc.SHADOW_PCF3_32F, moonShadows: false, antialias: false },
+    medium: { pixelRatio: 0.85, anisotropy: 4, flashShadowRes: 1024, flashShadowType: pc.SHADOW_PCF3_32F, moonShadows: false, antialias: true },
     high: { pixelRatio: 1.0, anisotropy: 4, flashShadowRes: 2048, flashShadowType: pc.SHADOW_PCF5_32F, moonShadows: true, antialias: true },
     ultra: { pixelRatio: 1.0, anisotropy: 8, flashShadowRes: 2048, flashShadowType: pc.SHADOW_PCF5_32F, moonShadows: true, antialias: true }
 };
