@@ -51,6 +51,8 @@ export class Enemy {
     seenHiding = false;
     hidePos: pc.Vec3 | null = null;
     hearMult = 1;
+    /** Extra patrol stops unlocked on later nights. */
+    extraStops: { p: [number, number, number]; idle: [number, number] }[] = [];
     speedMult = 1;
     lastContact = 0;
     private time = 0;
@@ -68,10 +70,10 @@ export class Enemy {
             const x = new pc.StandardMaterial(); x.diffuse = new pc.Color(...c); x.gloss = gloss; x.useMetalness = true; x.metalness = 0; x.cull = pc.CULLFACE_NONE;
             if (em) { x.emissive = new pc.Color(...em); x.emissiveIntensity = ei; } x.update(); return x;
         };
-        const wool = m([0.16, 0.14, 0.1], 0.08), shirt = m([0.55, 0.53, 0.48], 0.15), trousers = m([0.1, 0.1, 0.11], 0.12);
-        const skin = m([0.6, 0.5, 0.45], 0.42), skinDark = m([0.32, 0.22, 0.2], 0.3), hair = m([0.62, 0.62, 0.6], 0.2);
+        const wool = m([0.16, 0.14, 0.1], 0.08), shirt = m([0.3, 0.29, 0.26], 0.15), trousers = m([0.1, 0.1, 0.11], 0.12);
+        const skin = m([0.52, 0.47, 0.44], 0.42), skinDark = m([0.32, 0.22, 0.2], 0.3), hair = m([0.62, 0.62, 0.6], 0.2);
         const sclera = m([0.85, 0.82, 0.74], 0.6, [0.08, 0.08, 0.07], 1), pupil = m([0.01, 0.01, 0.01], 0.9);
-        const lens = m([0.02, 0.02, 0.025], 0.98); lens.opacity = 0.35; lens.blendType = pc.BLEND_NORMAL; lens.depthWrite = false; lens.update();
+        const glint = m([0, 0, 0], 0.9, [0.9, 0.95, 1.0], 1.6);
         const frame = m([0.05, 0.04, 0.03], 0.6), wood = m([0.3, 0.19, 0.1], 0.5), led = m([0.1, 0.02, 0], 0.5, [1.0, 0.45, 0.1], 5), slipper = m([0.22, 0.07, 0.06], 0.1);
         const P = this.parts;
         const node = (name: string, parent: pc.Entity, x: number, y: number, z: number) => { const e = new pc.Entity(name); e.setLocalPosition(x, y, z); parent.addChild(e); P[name] = e; return e; };
@@ -90,7 +92,7 @@ export class Enemy {
         // sunken, narrow chest under a long sagging cardigan
         lathe(spine, [[0.0, -0.05], [0.17, -0.04], [0.16, 0.12], [0.145, 0.26], [0.17, 0.42], [0.2, 0.53], [0.14, 0.6], [0.06, 0.63], [0.0, 0.63]], wool, [1, 1, 0.62]);
         lathe(spine, [[0.0, -0.18], [0.185, -0.17], [0.175, -0.04], [0.0, -0.03]], wool, [1, 1, 0.66]);        // cardigan hem
-        shape(spine, 'box', shirt, [0.09, 0.2, 0.02], [0, 0.5, 0.118], [-12, 0, 0]);
+        shape(spine, 'box', shirt, [0.07, 0.16, 0.02], [0, 0.52, 0.112], [-12, 0, 0]);
         for (let i = 0; i < 4; i++) shape(spine, 'sphere', frame, [0.012, 0.012, 0.008], [0.012, 0.42 - i * 0.11, 0.115]); // buttons
         // home-made hearing amplifier: wooden box, valve glow, wire to the ear
         shape(spine, 'box', wood, [0.15, 0.1, 0.065], [0.05, 0.32, 0.135]);
@@ -113,7 +115,7 @@ export class Enemy {
             // eyes magnified by the thick lenses: too big, unblinking, tiny pupils
             shape(head, 'sphere', sclera, [0.042, 0.042, 0.03], [sx * 0.036, 0.182, 0.092]);
             shape(head, 'sphere', pupil, [0.009, 0.009, 0.006], [sx * 0.036, 0.181, 0.107]);
-            shape(head, 'cylinder', lens, [0.07, 0.012, 0.07], [sx * 0.037, 0.182, 0.112], [90, 0, 0]);
+            shape(head, 'sphere', glint, [0.008, 0.008, 0.004], [sx * 0.037 + 0.012, 0.194, 0.118]); // light caught in the thick lens
             shape(head, 'torus', frame, [0.07, 0.03, 0.07], [sx * 0.037, 0.182, 0.112], [90, 0, 0]);
             shape(head, 'sphere', skin, [0.025, 0.055, 0.035], [sx * 0.093, 0.165, 0.0]);      // ears
         }
@@ -230,6 +232,9 @@ export class Enemy {
         }
     }
 
+    /** Climbs up after the player (attic): appears at `p` already chasing. */
+    chaseFrom(p: pc.Vec3) { this.pos.copy(p); this.path = []; this.moving = true; this.lastContact = 0; this.setState('Chase'); this.suspicion = 1.2; bus.emit('sfx', { name: 'chase_start' }); }
+
     /** Called by the game when the player enters a hiding spot. */
     playerHid(spot: pc.Vec3) { this.seenHiding = this.visibleNow && this.state === 'Chase'; this.hidePos = spot.clone(); }
 
@@ -281,10 +286,10 @@ export class Enemy {
                     break;
                 }
                 this.replanT -= dt;
-                const direct = this.visibleNow && Math.abs(pl.pos.y - this.pos.y) < 0.8 && this.pos.distance(pl.pos) < 5;
+                const direct = (this.pos.y > 5.5 && pl.pos.y > 5.5) || (this.visibleNow && Math.abs(pl.pos.y - this.pos.y) < 0.8 && this.pos.distance(pl.pos) < 5);
                 if (direct) { this.path = []; this.goal.copy(pl.pos); this.moving = true; }
                 else if (this.replanT <= 0) { this.replanT = 0.5; this.goTo(this.lastSeen ?? pl.pos); }
-                if (!this.visibleNow && this.lastContact > 2.5) {
+                if (!this.visibleNow && this.lastContact > 2.5 && this.pos.y < 5.5) {
                     this.setState('LostTarget');
                     const ahead = (this.lastSeen ?? pl.pos).clone().add(this.lastSeenVel.clone().mulScalar(1.2));
                     this.goTo(ahead);
@@ -323,7 +328,10 @@ export class Enemy {
             const same = PATROL.map((p, i) => ({ p, i })).filter(x => Math.abs(x.p.p[1] - py) < 1.5);
             if (same.length) this.patrolI = same[Math.floor(Math.random() * same.length)].i;
         }
-        const s = PATROL[this.patrolI];
+        const all = [...PATROL, ...this.extraStops];
+        this.patrolI = this.patrolI % all.length;
+        if (this.extraStops.length && Math.random() < 0.4) this.patrolI = PATROL.length + Math.floor(Math.random() * this.extraStops.length);
+        const s = all[this.patrolI];
         this.goTo(new pc.Vec3(...s.p));
         this.waitT = s.idle[0] + Math.random() * (s.idle[1] - s.idle[0]);
     }

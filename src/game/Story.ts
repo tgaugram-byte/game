@@ -22,6 +22,10 @@ const ITEMS: ItemDef[] = [
     { id: 'note_tape', name: 'Записка у щитка', level: 'B', x: 10.2, y: 0.01, z: 1.2, kind: 'note', title: 'Записка у щитка',
         text: 'Второй предохранитель держу в погребе, на стеллаже. Без него наверху не работает дверная панель и магнитофон в кабинете.\nСвет в подвале не включать без нужды. Она не любила яркий свет.' },
     { id: 'fuse', name: 'Предохранитель', level: 'B', x: 0, y: 0, z: 0, kind: 'key', on: 'crate_cellar', ox: -0.18 },
+    { id: 'hook', name: 'Крюк для люка', level: 'F', x: 4.6, y: 0.01, z: 3.0, kind: 'key' },
+    { id: 'tape_final', name: 'Плёнка «Жилец 7»', level: 'B', x: 0, y: 0, z: 0, kind: 'key', on: 'table_b7', ox: 0.12, oz: 0.12 },
+    { id: 'note_b7', name: 'Список на стене', level: 'B', x: 0, y: 0, z: 0, kind: 'note', on: 'table_b7', ox: -0.12, oz: -0.12, title: 'Список, приколотый над столом',
+        text: '1. Учитель музыки — тембр низкий, не подошёл.\n2. Студентка — хорошее дыхание.\n3. Почтальон — только гласные.\n4. Медсестра — интонация.\n5. Мальчик с вокзала — смех.\n6. Тот, что писал дневник, — шёпот.\n7. ...\n\nЕсли включить всё сразу, она почти говорит. Почти.' },
     { id: 'key_basement', name: 'Ключ от подвала', level: 'G', x: 0, y: 0, z: 0, kind: 'key', on: 'table_kitchen', ox: 0.35, oz: -0.1 },
     { id: 'key_study', name: 'Ключ от кабинета', level: 'F', x: 0, y: 0, z: 0, kind: 'key', on: 'nightstand_guest', ox: 0.1 },
     { id: 'key_nursery', name: 'Ключ от детской', level: 'G', x: 0, y: 0, z: 0, kind: 'key', on: 'desk_study', ox: -0.65, oz: -0.2 },
@@ -30,7 +34,7 @@ const ITEMS: ItemDef[] = [
 
 const DOOR_KEYS: Record<string, string> = { door_basement: 'key_basement', door_study: 'key_study', door_nursery: 'key_nursery' };
 
-interface SaveData { v: 1; items: string[]; flags: string[]; doors: Record<string, { locked: boolean; open: boolean }>; night: number; code: string; }
+interface SaveData { v: 1; items: string[]; flags: string[]; doors: Record<string, { locked: boolean; open: boolean }>; night: number; code: string; melody?: number[]; }
 const SAVE_KEY = 'tlr.save.v1';
 
 export class Story {
@@ -39,6 +43,8 @@ export class Story {
     night = 1;
     /** Front-door code = the tenant's arrival date (DDMM), generated per new game. */
     code = (() => { const d = 3 + Math.floor(Math.random() * 25), m = 1 + Math.floor(Math.random() * 11); return String(d).padStart(2, '0') + String(m).padStart(2, '0'); })();
+    /** Pipe melody (indices 0..4, thick to thin), generated per new game. */
+    melody: number[] = [0, 1, 2, 3, 4].sort(() => Math.random() - 0.5);
     onHide: (spot: pc.Vec3) => void = () => undefined;
     hidePlayer: (pos: pc.Vec3, yaw: number, exit: pc.Vec3) => void = () => undefined;
     ended = false;
@@ -300,12 +306,15 @@ export class Story {
         return w.center;
     }
 
-    ending(kind: 'dawn' | 'bad') {
+    showNote(title: string, text: string) { bus.emit('sfx', { name: 'paper' }); this.hud.showNote(title, text); }
+
+    ending(kind: 'dawn' | 'bad' | 'signal') {
         if (this.ended) return;
         this.ended = true;
         Story.clearSave();
         const restart = () => { location.href = location.pathname + '?new'; };
         if (kind === 'dawn') this.hud.ending('Рассвет', `Вы выходите во двор. Туман, мокрая трава, где-то за забором первый трамвай.\n\nЗа спиной в доме щёлкает радиоприёмник, и чей-то голос, очень похожий на ваш, тихо говорит: «Тише... я тебя слышу».\n\nНочей пережито: ${this.night}.`, restart);
+        else if (kind === 'signal') this.hud.ending('Сигнал', `Над городом в ночном эфире звучат семь голосов. Их слышат таксисты, дежурные, бессонные.\n\nК утру у дома №9 стоят машины с мигалками. Халвард Оррин сидит в кресле у радио и слушает, как говорит его дочь. Он не сопротивляется.\n\nНочей пережито: ${this.night}.`, restart);
         else this.hud.ending('Седьмой голос', 'Пятая ночь. Вы больше не просыпаетесь в своей комнате.\n\nВ кабинете крутится новая бобина. На ней девочка говорит вашим голосом.', restart);
     }
 
@@ -336,13 +345,14 @@ export class Story {
         if (this.flags.has('padlock_off')) o = this.flags.has('power') ? 'Входная дверь: узнать код' : 'Входная дверь: включить питание (подвал)';
         if (this.flags.has('keypad_ok')) o = 'Отодвинуть засов и уйти';
         if (this.flags.has('door_open')) o = 'Бежать';
+        if (this.items.has('tape_final') && !this.flags.has('door_open')) o += ' · или пустить плёнку в эфир с чердака';
         this.hud.setObjective(`Ночь ${this.night} · ${o}`);
     }
 
     save() {
         const doors: SaveData['doors'] = {};
         for (const d of this.doors.doors.values()) doors[d.o.id] = { locked: d.locked, open: d.open };
-        const data: SaveData = { v: 1, items: [...this.items], flags: [...this.flags], doors, night: this.night, code: this.code };
+        const data: SaveData = { v: 1, items: [...this.items], flags: [...this.flags], doors, night: this.night, code: this.code, melody: this.melody };
         try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); } catch { /* storage unavailable */ }
     }
 
@@ -350,7 +360,7 @@ export class Story {
         try {
             const d = JSON.parse(localStorage.getItem(SAVE_KEY) ?? 'null') as SaveData | null;
             if (!d || d.v !== 1) return;
-            d.items.forEach(i => this.items.add(i)); d.flags.forEach(f => this.flags.add(f)); this.night = d.night; if (d.code) this.code = d.code;
+            d.items.forEach(i => this.items.add(i)); d.flags.forEach(f => this.flags.add(f)); this.night = d.night; if (d.code) this.code = d.code; if (d.melody?.length === 5) this.melody = d.melody;
             for (const [id, s] of Object.entries(d.doors)) {
                 const door = this.doors.get(id); if (!door) continue;
                 door.locked = s.locked;

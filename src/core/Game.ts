@@ -20,6 +20,7 @@ import { Story } from '../game/Story';
 import { ROOMS, levelOfY, type LevelId } from '../level/LevelData';
 import { buildLamp, type LampKind } from '../world/Lamps';
 import { NavGraph } from '../enemy/NavGraph';
+import { Endgame } from '../game/Endgame';
 import { Enemy, type PlayerView } from '../enemy/Enemy';
 import { roomAt } from '../level/LevelData';
 
@@ -45,6 +46,9 @@ export class Game {
     story!: Story;
     nav!: NavGraph;
     enemy?: Enemy;
+    endgame?: Endgame;
+    private lib!: MaterialLibrary;
+    private caughtTimes = 0;
     private levelEntities: Record<LevelId, pc.Entity[]> = { B: [], G: [], F: [] };
     private lampsByLevel: { level: LevelId; light: pc.Entity; fixture: pc.Entity; shadow: boolean; refresh: number; circuit2?: boolean }[] = [];
     private visibleLevel: LevelId | null = null;
@@ -66,6 +70,7 @@ export class Game {
             loading.progress(0.1);
             const q = QUALITY[this.settings.quality];
             const lib = new MaterialLibrary(this.app, './assets/', q.anisotropy);
+            this.lib = lib;
             await lib.load(f => loading.progress(0.1 + f * 0.6));
             this.buildWorld(lib);
             this.props = new PropSystem(this.app, this.physics);
@@ -105,6 +110,14 @@ export class Game {
             this.nav = new NavGraph(this.physics).build();
             this.enemy = new Enemy(this.app, this.physics, this.nav, this.doors, () => this.playerView());
             this.enemy.spawn(new pc.Vec3(13.4, 0, 10.6), 'Idle', cont ? 15 : 45);
+            this.endgame = new Endgame(this.app, this.lib, this.physics, this.props, this.ix, this.audio, this.story, {
+                teleport: (x, y, z, yaw) => { this.hud.fadeTo(1, 150); setTimeout(() => { this.player.teleport(x, y, z, yaw, 0); this.visibleLevel = null; this.hud.fadeTo(0, 400); }, 180); },
+                playerPos: () => this.player.position,
+                crouched: () => this.player.crouched,
+                enemyChaseFrom: p => this.enemy?.chaseFrom(p),
+                caughtCount: () => this.caughtTimes
+            });
+            this.endgame.build();
             this.applyNight();
             bus.on('player:caught', () => this.onCaught());
             bus.on('power', () => { this.visibleLevel = null; });
@@ -311,6 +324,7 @@ export class Game {
         this.mobile?.setState({ crouched: this.player.crouched, light: this.player.flashlightOn });
         this.doors.update(Math.min(rawDt, 0.05));
         this.story?.update(Math.min(rawDt, 0.05));
+        this.endgame?.update(Math.min(rawDt, 0.05));
         for (const f of this.flicker) {
             f.t += rawDt;
             const n = Math.sin(f.t * 13.1) * Math.sin(f.t * 7.3) * Math.sin(f.t * 2.1);
@@ -361,11 +375,19 @@ export class Game {
         const n = this.story.night - 1;
         this.enemy.hearMult = 1 + 0.15 * n;
         this.enemy.speedMult = 1 + 0.05 * n;
+        // later nights: new routes (basement, guest room, archive) and broken glass in the passages
+        const extra: { p: [number, number, number]; idle: [number, number] }[] = [];
+        if (n >= 1) extra.push({ p: [9.6, -2.5, 10.8], idle: [6, 12] }, { p: [14.0, 3.05, 11.6], idle: [5, 9] }, { p: [1.6, 0, 6.6], idle: [4, 8] });
+        if (n >= 2) extra.push({ p: [2.5, 3.05, 7.0], idle: [6, 10] }, { p: [3.5, 3.05, 11.8], idle: [5, 8] }, { p: [7.8, -2.5, 6.0], idle: [4, 7] });
+        this.enemy.extraStops = extra;
+        const corridors = new Set(['G2', 'F6', 'F1', 'B2', 'B1', 'G3']);
+        this.endgame?.scatterGlass(this.nav.nodes.filter(nd => corridors.has(nd.room)).map(nd => nd.p), this.story.night, new pc.Vec3(PLAYER_START.x, LEVELS.F.y, PLAYER_START.z));
     }
 
     /** Caught: no death. Fade, next night, wake up in the tenant room (docs/GAME_DESIGN.md 4.7). */
     private onCaught() {
         if (this.story.ended) return;
+        this.caughtTimes++;
         this.player.frozen = true;
         this.player.unhide();
         // he is suddenly right in front of you

@@ -105,7 +105,7 @@ export const ROOMS: Room[] = [
     { id: 'B4', name: 'Щитовая', level: 'B', x0: 8.5, z0: 0, x1: 11, z1: 4, floor: 'concrete', wall: 'plaster_raw', ceiling: 'plaster_raw', surface: 'concrete', acoustic: 'basement', lamp: { color: cold, intensity: 0.35 } },
     { id: 'B5', name: 'Котельная', level: 'B', x0: 11, z0: 0, x1: 15, z1: 5, floor: 'concrete', wall: 'bricks_raw', ceiling: 'plaster_raw', surface: 'concrete', acoustic: 'basement', lamp: null },
     { id: 'B6', name: 'Цистерна', level: 'B', x0: 11, z0: 5, x1: 15, z1: 12, floor: 'concrete', wall: 'bricks_raw', ceiling: 'plaster_raw', surface: 'water', acoustic: 'cistern', lamp: null },
-    { id: 'B7', name: 'Записывающая комната', level: 'B', x0: 3, z0: 6, x1: 7, z1: 12, floor: 'concrete', wall: 'fabric_padded', ceiling: 'fabric_padded', surface: 'concrete', acoustic: 'dead', lamp: null }
+    { id: 'B7', name: 'Записывающая комната', level: 'B', x0: 3, z0: 6, x1: 7, z1: 12, floor: 'concrete', wall: 'fabric_padded', ceiling: 'fabric_padded', surface: 'concrete', acoustic: 'dead', lamp: { color: [1.0, 0.12, 0.08], intensity: 0.7, offset: [5.0, 10.6] } }
 ];
 
 const D = 0.9, DH = 2.1;
@@ -156,8 +156,9 @@ export const OPENINGS: Opening[] = [
     { id: 'door_fuse', level: 'B', axis: 'v', at: 8.5, c: 2, w: 0.8, h: 1.95, kind: 'door', rooms: ['B2', 'B4'] },
     { id: 'arch_landing', level: 'B', axis: 'v', at: 8.5, c: 10.5, w: 2.0, h: 2.05, kind: 'arch', rooms: ['B1', 'B2'] },
     { id: 'door_boiler', level: 'B', axis: 'v', at: 11, c: 2.5, w: 0.8, h: 1.95, kind: 'door', rooms: ['B4', 'B5'] },
-    { id: 'door_cistern', level: 'B', axis: 'v', at: 11, c: 10.5, w: 0.8, h: 1.95, kind: 'door', rooms: ['B1', 'B6'] }
-    // B2 <-> B7: secret shelf door, opened by the pipe puzzle (stage 6). Wall stays solid until then.
+    { id: 'door_cistern', level: 'B', axis: 'v', at: 11, c: 10.5, w: 0.8, h: 1.95, kind: 'door', rooms: ['B1', 'B6'] },
+    // B2 <-> B7: hidden behind a shelf that slides away when the pipe melody is played.
+    { id: 'secret_b7', level: 'B', axis: 'v', at: 7, c: 9, w: 0.9, h: 1.95, kind: 'secret', rooms: ['B7', 'B2'], locked: true }
 ];
 
 export const STAIRS: Stair[] = [
@@ -170,6 +171,10 @@ export const FLOOR_HOLES: { level: LevelId; rect: Rect }[] = [
     { level: 'F', rect: { x0: 9.5, z0: 4.0, x1: 10.5, z1: 9.0 } },
     { level: 'G', rect: { x0: 9.5, z0: 4.9, x1: 10.5, z1: 9.0 } }
 ];
+
+/** Holes in ceilings that are not stairwells (attic hatch in the linen closet). */
+export const CEILING_HOLES: { level: LevelId; rect: Rect }[] = [{ level: 'F', rect: { x0: 5.55, z0: 5.6, x1: 6.65, z1: 6.7 } }];
+export const HATCH = { x: 6.1, z: 6.15, below: { x: 6.0, z: 7.9 }, above: { x: 6.1, z: 7.6 } };
 
 /** Extra partition walls that do not follow room boundaries. `top` = optional sloped top following a stair. */
 export interface Partition { id: string; level: LevelId; axis: WallAxis; at: number; from: number; to: number; thickness: number; underStair?: string; }

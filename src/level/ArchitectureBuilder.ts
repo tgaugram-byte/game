@@ -1,5 +1,5 @@
 import {
-    LEVELS, ROOMS, OPENINGS, STAIRS, FLOOR_HOLES, PARTITIONS, WALL_EXT, WALL_INT, SLAB,
+    LEVELS, ROOMS, OPENINGS, STAIRS, FLOOR_HOLES, CEILING_HOLES, PARTITIONS, WALL_EXT, WALL_INT, SLAB,
     roomAt, type LevelId, type Rect, type Opening, type Stair, type WallAxis
 } from './LevelData';
 import { MeshBuilder, type V3 } from './MeshBuilder';
@@ -195,7 +195,7 @@ export class ArchitectureBuilder {
         const L = LEVELS[level];
         const holes = FLOOR_HOLES.filter(h => h.level === level).map(h => h.rect);
         const upperLevel: LevelId | null = level === 'B' ? 'G' : level === 'G' ? 'F' : null;
-        const ceilHoles = upperLevel ? FLOOR_HOLES.filter(h => h.level === upperLevel).map(h => h.rect) : [];
+        const ceilHoles = [...(upperLevel ? FLOOR_HOLES.filter(h => h.level === upperLevel).map(h => h.rect) : []), ...CEILING_HOLES.filter(h => h.level === level).map(h => h.rect)];
         for (const r of ROOMS.filter(x => x.level === level)) {
             let parts: Rect[] = [r];
             for (const h of holes) parts = parts.flatMap(p => subtractRect(p, h));
@@ -360,7 +360,6 @@ export class ArchitectureBuilder {
         this.mb.polygon('bricks_ext', [[18, yE - 0.25, 13], [18, yE - 0.25, 0], [18, yR - 0.1, zR]], [1, 0, 0]);
         // attic floor slab top edge (eaves band)
         this.mb.box([-0.2, yE - 0.25, -0.2], [18.2, yE, 13.2], { px: 'wood_dark', nx: 'wood_dark', pz: 'wood_dark', nz: 'wood_dark' });
-        this.colliders.push({ center: [9, yE - 0.125, 6.5], half: [9, 0.125, 6.5] });
     }
 
     private buildGround() {

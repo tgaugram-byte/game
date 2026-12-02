@@ -113,7 +113,10 @@ export const PLACEMENTS: Placement[] = [
     W('metal_tool_chest', 'B4', 'N', 10.55),
     F('barrel_stove', 'B5', 13.0, 1.6, 0, { fit: 0.9 }),
     W('wooden_crate_01', 'B6', 'S', 14.3),
+    W('steel_frame_shelves_01', 'B2', 'W', 9.0, { fit: 1.0, id: 'shelf_secret', movable: true }),
     F('dining_chair_02', 'B7', 5.0, 9.0, 0),
+    W('side_table_01', 'B7', 'W', 10.4, { id: 'table_b7' }),
+    F('cassette_player', 'B7', 0, 0, 90, { on: 'table_b7', noCollide: true }),
     F('caged_hanging_light', 'B7', 5.0, 9.0, 0, { y: 1.8, fit: 0.25, noCollide: true })
 ];
 
@@ -128,9 +131,11 @@ export class PropSystem {
     readonly entities = new Map<string, { entity: pc.Entity; half: pc.Vec3; center: pc.Vec3 }>();
     /** Prop holders per level, for per-floor culling. */
     readonly byLevel: Record<LevelId, pc.Entity[]> = { B: [], G: [], F: [] };
+    assets = new Map<string, pc.Asset>();
     constructor(private app: pc.AppBase, private physics: Physics) {}
 
     async load(base: string, onProgress?: (f: number) => void) {
+        if (new URLSearchParams(location.search).has('noprops')) { onProgress?.(1); return; }
         const models = [...new Set(PLACEMENTS.map(p => p.model))];
         const assets = new Map<string, pc.Asset>();
         let done = 0;
@@ -141,6 +146,7 @@ export class PropSystem {
             a.once('error', (e: unknown) => { console.warn('prop failed', m, e); done++; res(); });
             this.app.assets.add(a); this.app.assets.load(a);
         })));
+        this.assets = assets;
         for (const p of PLACEMENTS) {
             const a = assets.get(p.model);
             if (!a) continue;
@@ -183,6 +189,21 @@ export class PropSystem {
             if (!p.noCollide && !p.movable && !p.on && !p.y) this.colliders.push({ center: [center.x, center.y, center.z], half: [Math.max(half.x - 0.03, 0.05), half.y, Math.max(half.z - 0.03, 0.05)] });
         }
         this.physics.addStaticBoxes(this.colliders);
+    }
+
+    /** Free-standing instance (used for rooms outside LevelData, e.g. the attic). Returns its world box. */
+    spawn(model: string, x: number, y: number, z: number, rot: number, fit?: number, collide = true) {
+        const a = this.assets.get(model); if (!a) return null;
+        const e = (a.resource as any).instantiateRenderEntity() as pc.Entity;
+        const holder = new pc.Entity(model); holder.addChild(e); this.app.root.addChild(holder);
+        const bb = this.aabbOf(e); const size = Math.max(bb.halfExtents.x, bb.halfExtents.z) * 2; const s = fit ? fit / size : 1;
+        e.setLocalScale(s, s, s); e.setLocalPosition(-bb.center.x * s, -(bb.center.y - bb.halfExtents.y) * s, -bb.center.z * s);
+        holder.setPosition(x, y, z); holder.setEulerAngles(0, rot, 0);
+        for (const r of holder.findComponents('render') as pc.RenderComponent[]) { r.castShadows = true; r.receiveShadows = true; }
+        const w = this.aabbOf(holder);
+        if (collide) this.physics.addStaticBoxes([{ center: [w.center.x, w.center.y, w.center.z], half: [Math.max(w.halfExtents.x - 0.03, 0.05), w.halfExtents.y, Math.max(w.halfExtents.z - 0.03, 0.05)] }]);
+        this.byLevel.F.push(holder);
+        return { entity: holder, center: w.center.clone(), half: w.halfExtents.clone() };
     }
 
     private aabbOf(e: pc.Entity) {

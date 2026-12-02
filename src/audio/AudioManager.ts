@@ -189,6 +189,34 @@ export class AudioManager {
         }
     }
 
+    /** Struck pipe: inharmonic metallic partials with a long ring. i = 0 (thick, low) .. 4 (thin, high). */
+    pipe(i: number, pos: [number, number, number]) {
+        if (!this.ready) return;
+        const c = this.ctx, t = c.currentTime, dest = this.panner(pos, 1.5);
+        const f0 = [196, 233, 277, 330, 392][i];
+        for (const [r, g] of [[1, 0.22], [2.76, 0.09], [5.4, 0.05], [8.9, 0.025]] as const) {
+            const o = c.createOscillator(); o.frequency.value = f0 * r;
+            const gg = c.createGain(); gg.gain.setValueAtTime(g, t); gg.gain.exponentialRampToValueAtTime(0.0001, t + 2.8 / Math.sqrt(r));
+            o.connect(gg); gg.connect(dest); o.start(t); o.stop(t + 3);
+        }
+        this.burst(dest, 0.03, 3000, 2, 0.3);
+    }
+
+    /** Music box: plucked high notes. notes = pitch steps 0..4. */
+    melody(notes: number[], pos: [number, number, number]) {
+        if (!this.ready) return;
+        const c = this.ctx, dest = this.panner(pos, 1.2);
+        const scale = [784, 880, 988, 1175, 1319];
+        notes.forEach((n, k) => {
+            const t = c.currentTime + 0.4 + k * 0.48;
+            for (const [r, g] of [[1, 0.12], [3, 0.03], [5.04, 0.012]] as const) {
+                const o = c.createOscillator(); o.type = 'sine'; o.frequency.value = scale[4 - n] * r;
+                const gg = c.createGain(); gg.gain.setValueAtTime(0, t); gg.gain.linearRampToValueAtTime(g, t + 0.004); gg.gain.exponentialRampToValueAtTime(0.0001, t + 1.2);
+                o.connect(gg); gg.connect(dest); o.start(t); o.stop(t + 1.3);
+            }
+        });
+    }
+
     play(name: string, pos?: [number, number, number], gain = 1) {
         if (!this.ready) return;
         const dest: AudioNode = pos ? this.panner(pos) : this.sfx;
@@ -210,6 +238,8 @@ export class AudioManager {
             }
             case 'caught': this.burst(dest, 1.2, 300, 0.5, 0.6 * gain, 'lowpass'); this.thump(dest, 35, 1.0, 0.7 * gain); break;
             case 'bolt': for (let i = 0; i < 3; i++) { this.thump(dest, 90 - i * 10, 0.2, 0.4, i * 0.35); this.burst(dest, 0.25, 900, 1, 0.3, 'lowpass', i * 0.35); } break;
+            case 'glass': for (let i = 0; i < 5; i++) this.burst(dest, 0.06 + Math.random() * 0.08, 4000 + Math.random() * 3000, 3, 0.25 * gain, 'bandpass', i * 0.025); break;
+            case 'hatch': this.thump(dest, 70, 0.3, 0.4 * gain); this.creak(dest, 0.7, 0.1 * gain, 0.05); this.burst(dest, 0.5, 500, 0.6, 0.15 * gain, 'lowpass', 0.2); break;
             case 'beep': { const c = this.ctx, t = c.currentTime; const o = c.createOscillator(); o.frequency.value = 1200; const g = c.createGain(); g.gain.setValueAtTime(0.08 * gain, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12); o.connect(g); g.connect(dest); o.start(t); o.stop(t + 0.15); break; }
         }
     }
