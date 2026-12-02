@@ -1,0 +1,23 @@
+/** Arenas: palette drives the painter (src/arenas/paint.ts), particles + light drive the scene. */
+export type ParticleKind = 'petals' | 'snow' | 'embers' | 'leaves' | 'fireflies' | 'ash' | 'rain' | 'dust' | 'sparkles';
+export interface ArenaDef {
+    id: string; name: string; desc: string;
+    sky: [string, string, string]; celestial: 'moon' | 'sun' | 'bloodmoon' | 'none'; celX: number; celY: number; celColor: string;
+    far: string; mid: string; near: string; ground: string; fog: string; fogA: number;
+    light: string; rim: string; particles: ParticleKind; pDensity: number;
+    motif: 'temple' | 'garden' | 'castle' | 'fire' | 'snow' | 'bridge' | 'throne' | 'bamboo' | 'volcano' | 'sky';
+    tod?: boolean; music: number;
+}
+export const ARENAS: ArenaDef[] = [
+    { id: 'moon_temple', name: 'MOON TEMPLE', desc: 'Храм под огромной луной.', sky: ['#0b1430', '#26315a', '#5a5a86'], celestial: 'moon', celX: 0.62, celY: 0.26, celColor: '#f4f0dc', far: '#2a3158', mid: '#1a1f3c', near: '#0e1226', ground: '#14182a', fog: '#8a90c0', fogA: 0.22, light: '#a8c0ff', rim: '#9ac4ff', particles: 'petals', pDensity: 0.7, motif: 'temple', music: 1 },
+    { id: 'cherry_garden', name: 'CHERRY GARDEN', desc: 'Цветущий сад сакуры.', sky: ['#5a86c8', '#a8c8e8', '#f0d8c8'], celestial: 'sun', celX: 0.75, celY: 0.2, celColor: '#fff4d0', far: '#8aa8c8', mid: '#6a8a6a', near: '#3a5a3a', ground: '#4a6a2a', fog: '#f0e0e8', fogA: 0.2, light: '#ffe8c8', rim: '#ffd0a0', particles: 'petals', pDensity: 1.2, motif: 'garden', tod: true, music: 2 },
+    { id: 'dark_castle', name: 'DARK CASTLE', desc: 'Тёмный замок в грозу.', sky: ['#080a10', '#1a1e2a', '#3a3a4a'], celestial: 'none', celX: 0.3, celY: 0.2, celColor: '#c0c8ff', far: '#202430', mid: '#14161e', near: '#0a0b10', ground: '#16171c', fog: '#4a5060', fogA: 0.3, light: '#8a9ac0', rim: '#a0b8ff', particles: 'rain', pDensity: 1, motif: 'castle', music: 3 },
+    { id: 'fire_kingdom', name: 'FIRE KINGDOM', desc: 'Горящее королевство.', sky: ['#2a0a08', '#8a2a10', '#ffa040'], celestial: 'sun', celX: 0.5, celY: 0.55, celColor: '#ffd08a', far: '#6a2a1a', mid: '#3a140c', near: '#1a0806', ground: '#2a120a', fog: '#ff8a4a', fogA: 0.25, light: '#ffb070', rim: '#ff9a4a', particles: 'embers', pDensity: 1.1, motif: 'fire', music: 4 },
+    { id: 'frozen_peak', name: 'FROZEN PEAK', desc: 'Снежные горы и старый монастырь.', sky: ['#4a6a9a', '#9ab8d8', '#e0ecf4'], celestial: 'sun', celX: 0.25, celY: 0.22, celColor: '#ffffff', far: '#c8d8e8', mid: '#8aa0b8', near: '#4a5a70', ground: '#dfe8f0', fog: '#ffffff', fogA: 0.3, light: '#e8f4ff', rim: '#c8e8ff', particles: 'snow', pDensity: 1.2, motif: 'snow', music: 5 },
+    { id: 'ancient_bridge', name: 'ANCIENT BRIDGE', desc: 'Древний мост над пропастью.', sky: ['#3a2a4a', '#c86a5a', '#ffc08a'], celestial: 'sun', celX: 0.5, celY: 0.62, celColor: '#ffe0a0', far: '#7a5a7a', mid: '#4a3048', near: '#22161e', ground: '#3a2a22', fog: '#ffb08a', fogA: 0.28, light: '#ffc090', rim: '#ffb070', particles: 'leaves', pDensity: 0.7, motif: 'bridge', tod: true, music: 6 },
+    { id: 'demon_throne', name: 'DEMON THRONE', desc: 'Тронный зал демона.', sky: ['#100608', '#3a0a14', '#7a1a2a'], celestial: 'bloodmoon', celX: 0.5, celY: 0.22, celColor: '#ff4a3a', far: '#3a0e18', mid: '#22080e', near: '#120406', ground: '#1e0a0e', fog: '#ff3a4a', fogA: 0.18, light: '#ff6a5a', rim: '#ff4a4a', particles: 'ash', pDensity: 1, motif: 'throne', music: 7 },
+    { id: 'bamboo_forest', name: 'BAMBOO FOREST', desc: 'Туманный бамбуковый лес.', sky: ['#2a4a2a', '#6a9a5a', '#c8e0a0'], celestial: 'sun', celX: 0.4, celY: 0.12, celColor: '#fff8d0', far: '#6a8a5a', mid: '#3a6a3a', near: '#1a3a1a', ground: '#2a3a1a', fog: '#d8f0c8', fogA: 0.35, light: '#f0ffd0', rim: '#d8ffa0', particles: 'fireflies', pDensity: 0.8, motif: 'bamboo', tod: true, music: 8 },
+    { id: 'volcanic_arena', name: 'VOLCANIC ARENA', desc: 'Арена в жерле вулкана.', sky: ['#120606', '#4a1208', '#c8401a'], celestial: 'none', celX: 0.5, celY: 0.3, celColor: '#ff8a3a', far: '#3a1008', mid: '#200a06', near: '#100402', ground: '#1a0a06', fog: '#ff6a2a', fogA: 0.3, light: '#ff8a4a', rim: '#ff7a2a', particles: 'embers', pDensity: 1.4, motif: 'volcano', music: 9 },
+    { id: 'sky_palace', name: 'SKY PALACE', desc: 'Небесный дворец над облаками.', sky: ['#1a2a6a', '#5a7ac8', '#ffe0b0'], celestial: 'sun', celX: 0.7, celY: 0.3, celColor: '#fff8e0', far: '#c8d0f0', mid: '#8a90c0', near: '#3a3a6a', ground: '#c8b88a', fog: '#ffffff', fogA: 0.25, light: '#fff0d0', rim: '#ffe0a0', particles: 'sparkles', pDensity: 0.8, motif: 'sky', music: 10 }
+];
+export const ARENA_BY_ID = Object.fromEntries(ARENAS.map(a => [a.id, a]));
