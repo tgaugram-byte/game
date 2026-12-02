@@ -202,7 +202,17 @@ export class Game {
         // UI
         const ch = document.createElement('div'); ch.className = 'crosshair'; this.ui.appendChild(ch);
         const vg = document.createElement('div'); vg.className = 'vignette'; this.ui.appendChild(vg);
-        if (isTouch()) this.mobile = new MobileControls(this.ui, this.input, () => this.setPaused(true));
+        const wantTouch = isTouch() || new URLSearchParams(location.search).has('touch');
+        const enableTouch = () => {
+            if (this.mobile) return;
+            this.mobile = new MobileControls(this.ui, this.input, () => this.setPaused(true));
+            const rh = document.createElement('div'); rh.className = 'rotate-hint';
+            rh.innerHTML = '<div style="font-size:42px;line-height:1">&#x21BB;</div><div>Поверните телефон горизонтально</div>';
+            document.body.appendChild(rh);
+        };
+        if (wantTouch) enableTouch();
+        // some phones and browsers misreport touch support: switch on the controls at the first real touch
+        window.addEventListener('touchstart', () => enableTouch(), { once: true, passive: true });
         this.pause = new PauseMenu(this.ui, this.settings, { resume: () => this.setPaused(false), apply: s => this.applySettings(s) });
         if (this.settings.debug) { this.debugEl = document.createElement('div'); this.debugEl.className = 'debug'; this.ui.appendChild(this.debugEl); }
         this.canvas.addEventListener('click', () => { if (!this.paused) this.input.requestPointerLock(); });
@@ -329,7 +339,6 @@ export class Game {
             this.acc -= step;
             first = false;
         }
-        this.mobile?.setState({ crouched: this.player.crouched, light: this.player.flashlightOn });
         this.doors.update(Math.min(rawDt, 0.05));
         this.story?.update(Math.min(rawDt, 0.05));
         this.endgame?.update(Math.min(rawDt, 0.05));
@@ -361,6 +370,7 @@ export class Game {
             this.hud.setPrompt(it ? it.label() : null);
             if (this.input.interact && it) it.act();
         } else if (this.hud && this.input.interact) this.hud.closeNote();
+        this.mobile?.setState({ crouched: this.player.crouched, light: this.player.flashlightOn, prompt: this.hud?.promptText ?? null });
         this.input.endFrame();
         this.fpsT += rawDt; this.fpsN++;
         if (this.fpsT >= 0.5) { this.fps = this.fpsN / this.fpsT; this.fpsT = 0; this.fpsN = 0; }

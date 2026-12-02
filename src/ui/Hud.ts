@@ -24,11 +24,13 @@ export class Hud {
         this.note.addEventListener('pointerdown', e => { e.stopPropagation(); this.closeNote(); });
         this.fade.className = 'fade';
         root.append(this.prompt, this.toastEl, this.objEl, this.invEl, this.note, this.fade);
-        if (touch) root.appendChild(this.actBtn);
+        void touch; // the touch action button lives in MobileControls now
         bus.on('toast', e => this.toast(e.text, e.ms));
     }
 
+    promptText: string | null = null;
     setPrompt(text: string | null) {
+        this.promptText = text;
         this.prompt.textContent = text ?? '';
         this.prompt.style.opacity = text ? '1' : '0';
         this.actBtn.classList.toggle('hidden', !text);
