@@ -100,8 +100,43 @@ export class UI {
         if (this.refreshT <= 0) { this.refreshT = 0.25; this.top(); this.hotbar(); this.queue(); if (this.panel === 'building' || this.panel === 'energy' || this.panel === 'stats' || this.panel === 'research' || this.panel === 'inventory') this.renderPanel(true); }
         if (this.mapT <= 0) { this.mapT = 0.4; this.minimap(); }
         const hp = g.world.player.hp / g.world.player.max; ($('#hpbar i') as HTMLElement).style.width = hp * 100 + '%'; $('#hpbar b').textContent = `${Math.ceil(g.world.player.hp)} / ${g.world.player.max}${g.player.armor ? ' · броня' : ''}`;
+        { const P = g.player as any; ($('#shbar i') as HTMLElement).style.width = (P.shield / P.shieldMax * 100) + '%'; $('#shbar b').textContent = `Щит ${Math.ceil(P.shield)} / ${P.shieldMax}`; }
         const ml = $('#minelabel'); if (mine) { ml.classList.remove('hidden'); ml.textContent = mine.label; } else ml.classList.add('hidden');
         const cur = $('#cursorinfo'); if (g.cursorItem) { cur.classList.remove('hidden'); cur.innerHTML = `${ico(g.cursorItem, g.player.inv.count(g.cursorItem))}<span>${ITEM[g.cursorItem].name}<small>R — повернуть · Q — убрать · ПКМ по ячейке панели — закрепить</small></span>`; } else cur.classList.add('hidden');
+    }
+    private spBound = false;
+    /** Dynamic objective list: the next three goals with progress, plus the hive evolution gauge. */
+    private objectives() {
+        const g = this.g!, W = g.world; const has = (k: string) => [...W.ents].some(e => e.def.id === k);
+        let cap = 0; for (const n of (W as any).nets?.values?.() || []) cap += n.cap || 0;
+        const tech = (id: string) => W.research.done.has(id);
+        const list: [string, boolean, string?][] = [
+            ['Построить электрогенератор', has('generator')],
+            ['Запустить лабораторию', has('lab')],
+            ['Поставить 4 турели', [...W.ents].filter(e => e.kind === 'turret').length >= 4, `${[...W.ents].filter(e => e.kind === 'turret').length}/4`],
+            ['Отбить 3 волны', W.waves >= 3, `${Math.min(W.waves, 3)}/3`],
+            ['Исследовать лазерные турели', tech('laser')],
+            ['Исследовать ракетное оружие', tech('rockets')],
+            ['Накрыть базу энергощитом', has('shield-gen')],
+            ['Отбить 10 волн', W.waves >= 10, `${Math.min(W.waves, 10)}/10`],
+            ['Уничтожить 5 гнёзд', W.deadNests.size >= 5, `${Math.min(W.deadNests.size, 5)}/5`],
+            ['Запустить ракету', !!(W as any).launched]
+        ];
+        void cap;
+        const open = list.filter(x => !x[1]).slice(0, 3), done = list.filter(x => x[1]).length;
+        $('#objectives ul').innerHTML = open.map(([t, , p]) => `<li><i></i>${t}${p ? ` <small>${p}</small>` : ''}</li>`).join('') + `<li class="dim">Выполнено: ${done}/${list.length}</li>`;
+        const evo = W.evo, nxt = Math.round(Math.max(0, W.attackT));
+        $('#threat').innerHTML = `<div class="row"><span>Эволюция улья</span><b>${Math.round(evo * 100)}%</b></div><div class="evo"><i style="width:${evo * 100}%"></i></div><div class="row dim"><span>След. волна</span><b>${Math.floor(nxt / 60)}:${String(nxt % 60).padStart(2, '0')}</b></div>`;
+    }
+    private drawPortrait() {
+        const c = $('#portrait') as HTMLCanvasElement, g = c.getContext('2d')!;
+        const bg = g.createLinearGradient(0, 0, 0, 72); bg.addColorStop(0, '#2a3a4a'); bg.addColorStop(1, '#10161e'); g.fillStyle = bg; g.fillRect(0, 0, 72, 72);
+        g.fillStyle = '#3a3f46'; g.beginPath(); g.ellipse(36, 70, 30, 18, 0, 0, 7); g.fill();
+        g.fillStyle = '#e0a63a'; g.beginPath(); g.ellipse(36, 58, 24, 12, 0, Math.PI, 0); g.fill();
+        const hg = g.createRadialGradient(30, 26, 4, 36, 34, 24); hg.addColorStop(0, '#f2c24a'); hg.addColorStop(1, '#a8781a'); g.fillStyle = hg; g.beginPath(); g.arc(36, 34, 21, 0, 7); g.fill();
+        const vg = g.createLinearGradient(20, 26, 52, 44); vg.addColorStop(0, '#9ae8ff'); vg.addColorStop(0.5, '#1a4a6a'); vg.addColorStop(1, '#0a1a2a'); g.fillStyle = vg; g.beginPath(); g.ellipse(36, 36, 15, 9, 0, 0, 7); g.fill();
+        g.fillStyle = 'rgba(255,255,255,.55)'; g.beginPath(); g.ellipse(30, 33, 5, 2, -0.3, 0, 7); g.fill();
+        g.fillStyle = '#5a5f66'; g.fillRect(53, 22, 5, 14); g.fillStyle = '#ff4a3a'; g.fillRect(54, 18, 3, 4);
     }
     refresh() { this.top(); this.hotbar(); if (this.panel) this.renderPanel(true); }
     crafted(_id: string) { this.refresh(); }
@@ -125,7 +160,9 @@ export class UI {
     // ================================================================== HUD
     private top() {
         const g = this.g!, W = g.world, inv = g.player.inv;
-        $('#res').innerHTML = TOP_RES.map(id => ico(id, inv.count(id))).join('');
+        $('#res').innerHTML = TOP_RES.map(id => { const r = this.g!.world.perMinute(id) - this.g!.world.perMinute(id, true); return `<span class="rs">${ico(id, inv.count(id))}<small class="${r >= 0 ? 'good' : 'bad'}">${r ? (r > 0 ? '+' : '') + fmt(r) + '/м' : ''}</small></span>`; }).join('');
+        if (!this.spBound) { this.spBound = true; $('#speed').addEventListener('click', ev => { const b = (ev.target as HTMLElement).closest('button'); if (!b || !this.g) return; this.g.speed = +b.dataset.sp!; document.querySelectorAll('#speed button').forEach(x => x.classList.toggle('on', x === b)); }); this.drawPortrait(); }
+        this.objectives();
         let sup = 0, dem = 0, cap = 0; for (const n of W.nets) { sup += n.supply; dem += n.demand; cap += n.cap; }
         const sat = dem > 0 ? sup / dem : 1;
         $('#pwr').innerHTML = `<i class="${sat < 0.6 ? 'bad' : sat < 0.99 ? 'warn' : 'ok'}"></i>${kw(dem)} / ${kw(cap)}`;
@@ -323,12 +360,13 @@ const TEMPLATE = `
 <div id="credits" class="modal hidden"><div class="box"><h3>Авторы</h3><p><b>Industrial Frontier</b> — оригинальная игра в жанре автоматизации производства.</p><p>Дизайн, код, графика, звук и музыка: Blip (ИИ-ассистент Town) по заданию Tg augram.</p><p class="dim">Вся графика и звук генерируются процедурно прямо в браузере. Рендер: three.js (MIT), PBR-материалы, текстуры земли и металла — фотоскан ambientCG (CC0). Сборка: Vite + TypeScript.</p><div class="btns"><button data-close>Закрыть</button></div></div></div>
 
 <div id="hud" class="hidden">
-  <div id="topbar"><div id="res"></div><div id="pwr" data-open="energy"></div><div id="clock"></div><div id="rmini" data-open="research"></div>
+  <div id="topbar"><div id="res"></div><div id="pwr" data-open="energy"></div><div id="clock"></div><div id="speed"><button data-sp="0" title="Пауза">II</button><button data-sp="1" class="on">1x</button><button data-sp="2">2x</button><button data-sp="3">3x</button></div><div id="rmini" data-open="research"></div>
     <div class="tb-btns"><button data-open="inventory">Инвентарь <kbd>E</kbd></button><button data-open="research">Исследования <kbd>T</kbd></button><button data-open="stats">Статистика <kbd>P</kbd></button><button data-open="energy">Энергия <kbd>Y</kbd></button><button data-open="pause">Меню <kbd>Esc</kbd></button></div></div>
   <div id="notes"></div>
+  <div id="objectives"><h6>Задачи</h6><ul></ul><div id="threat"></div></div>
   <div id="minimap"><canvas id="mmc" width="190" height="190"></canvas><div id="coords"></div></div>
   <div id="bottom"><div id="cursorinfo" class="hidden"></div><div id="hotbar"></div></div>
-  <div id="leftbot"><div id="hpbar"><i></i><b></b></div><div id="cqueue"></div></div>
+  <div id="leftbot"><div id="pcard"><canvas id="portrait" width="72" height="72"></canvas><div class="bars"><div class="nm">Инженер · Пионер-7</div><div id="hpbar"><i></i><b></b></div><div id="shbar"><i></i><b></b></div></div></div><div id="cqueue"></div></div>
   <div id="minelabel" class="hidden"></div>
   <div id="hurt"></div>
   <section id="p-inventory" class="panel hidden"><header><h3>Инвентарь и производство</h3><button data-closep>×</button></header><div class="split"><div class="left"></div><div class="right"></div></div></section>

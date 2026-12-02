@@ -13,6 +13,7 @@ export interface CraftJob { r: string; t: number; total: number; auto?: boolean 
 export class Player {
     inv = new Inv(80);
     queue: CraftJob[] = [];
+    shield = 60; shieldMax = 60;
     facing = 0; moving = false; anim = 0; hurtT = 99; shootCd = 0; rounds = 0;
     mining: { x: number; y: number; t: number; total: number; label: string } | null = null;
     drones: { x: number; y: number; life: number; cd: number; a: number }[] = [];
@@ -91,6 +92,7 @@ export class Player {
         }
         // health
         this.hurtT += dt; if (this.hurtT > 8 && this.hp < this.w.player.max) this.hp = Math.min(this.w.player.max, this.hp + 12 * dt);
+        if (this.hurtT > 4) this.shield = Math.min(this.shieldMax, this.shield + 15 * dt);   // personal energy shield recharges
         // auto-aim pistol: nearest enemy (or nest) within 14 tiles
         this.shootCd -= dt; this.shots.length = 0;
         if (this.shootCd <= 0) {
@@ -114,8 +116,9 @@ export class Player {
     ammoType(): string | null { return this.inv.count('ammo-ap') ? 'ammo-ap' : this.inv.count('ammo') ? 'ammo' : null; }
     deployDrone(): boolean { if (!this.inv.remove('drone')) return false; this.drones.push({ x: this.x, y: this.y, life: 180, cd: 0, a: Math.random() * 6 }); return true; }
     hurt(d: number): boolean {
-        if (this.armor) d *= 0.6; this.hp -= d; this.hurtT = 0;
-        if (this.hp <= 0) { this.hp = this.w.player.max; this.x = 0.5; this.y = 0.5; this.drones.length = 0; return true; }
+        if (this.armor) d *= 0.6; this.hurtT = 0;
+        const absorbed = Math.min(this.shield, d); this.shield -= absorbed; d -= absorbed; this.hp -= d;
+        if (this.hp <= 0) { this.hp = this.w.player.max; this.shield = this.shieldMax; this.x = 0.5; this.y = 0.5; this.drones.length = 0; return true; }
         return false;
     }
 

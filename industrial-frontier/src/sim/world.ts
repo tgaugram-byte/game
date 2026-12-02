@@ -44,12 +44,26 @@ export class Ent {
     get cx() { return this.x + this.w / 2; }
     get cy() { return this.y + this.h / 2; }
 }
-export interface Enemy { id: number; type: 'crawler' | 'spitter' | 'brute'; x: number; y: number; hp: number; max: number; speed: number; dmg: number; range: number; rate: number; cd: number; target: Ent | null; tp: boolean; ang: number; anim: number; retarget: number; nest: number }
+export type EType = 'scout' | 'crawler' | 'spitter' | 'stalker' | 'brute' | 'flyer' | 'burrower' | 'queen' | 'titan';
+export interface Enemy {
+    id: number; type: EType; x: number; y: number; z: number; hp: number; max: number; speed: number; dmg: number; range: number; rate: number; armor: number; detect: number;
+    cd: number; target: Ent | null; tp: boolean; ang: number; anim: number; retarget: number; nest: number;
+    state: 'move' | 'attack' | 'flee' | 'under' | 'leap'; hitT: number; atkT: number; leapT: number; spawnT: number; group: number; fleeT: number; lx: number; ly: number;
+}
 export interface Nest { key: number; x: number; y: number; hp: number; cd: number; alive: boolean; spawned: number }
-export const ENEMY = {
-    crawler: { hp: 45, speed: 3.0, dmg: 8, range: 1.1, rate: 1.1 },
-    spitter: { hp: 70, speed: 2.2, dmg: 12, range: 7, rate: 0.7 },
-    brute: { hp: 420, speed: 1.5, dmg: 45, range: 1.4, rate: 0.8 }
+export interface Corpse { id: number; type: EType; x: number; y: number; ang: number; t: number }
+export interface Shot { id: number; kind: 'acid' | 'rocket'; x: number; y: number; z: number; sx: number; sy: number; tx: number; ty: number; t: number; dur: number; dmg: number; splash: number; target: Enemy | null }
+/** Creature roster. evo = evolution level (0..1) at which the type starts appearing in waves. danger 1..5. */
+export const ENEMY: Record<EType, { name: string; hp: number; speed: number; dmg: number; range: number; rate: number; armor: number; detect: number; danger: number; evo: number; size: number }> = {
+    scout: { name: 'Разведчик', hp: 26, speed: 4.8, dmg: 4, range: 1.0, rate: 1.5, armor: 0, detect: 24, danger: 1, evo: 0, size: 0.7 },
+    crawler: { name: 'Ползун', hp: 55, speed: 3.0, dmg: 8, range: 1.1, rate: 1.1, armor: 0, detect: 16, danger: 1, evo: 0, size: 1 },
+    spitter: { name: 'Плеватель', hp: 75, speed: 2.3, dmg: 13, range: 8, rate: 0.6, armor: 0, detect: 18, danger: 2, evo: 0.08, size: 1.15 },
+    flyer: { name: 'Летун', hp: 45, speed: 4.4, dmg: 9, range: 1.2, rate: 1.2, armor: 0, detect: 26, danger: 2, evo: 0.18, size: 1 },
+    stalker: { name: 'Охотник', hp: 110, speed: 5.0, dmg: 16, range: 1.3, rate: 1.3, armor: 2, detect: 28, danger: 3, evo: 0.25, size: 1.25 },
+    brute: { name: 'Громила', hp: 480, speed: 1.6, dmg: 45, range: 1.6, rate: 0.7, armor: 6, detect: 14, danger: 3, evo: 0.3, size: 1.9 },
+    burrower: { name: 'Землерой', hp: 170, speed: 2.8, dmg: 24, range: 1.4, rate: 0.9, armor: 3, detect: 0, danger: 3, evo: 0.35, size: 1.4 },
+    queen: { name: 'Королева', hp: 2800, speed: 1.0, dmg: 60, range: 2.3, rate: 0.5, armor: 8, detect: 20, danger: 5, evo: 0.5, size: 3.2 },
+    titan: { name: 'Титан', hp: 6500, speed: 0.9, dmg: 150, range: 2.9, rate: 0.35, armor: 15, detect: 18, danger: 5, evo: 0.7, size: 4.5 }
 };
 export interface Net { id: number; poles: Ent[]; cons: Ent[]; gens: Ent[]; accs: Ent[]; demand: number; supply: number; cap: number; sat: number; charge: number; chargeMax: number }
 
@@ -72,7 +86,9 @@ export class World {
     removedDecor = new Set<number>();
     nests = new Map<number, Nest>();
     deadNests = new Set<number>();
-    enemies: Enemy[] = []; enemySeq = 1;
+    enemies: Enemy[] = []; enemySeq = 1; corpses: Corpse[] = []; shots: Shot[] = []; groupSeq = 1;
+    /** Evolution 0..1: grows with time, waves and factory size; unlocks tougher creatures and buffs health. */
+    evo = 0;
     nets: Net[] = []; netsDirty = true;
     time = 0; attackT = 540; waves = 0;
     research = { current: null as string | null, units: 0, done: new Set<string>() };
@@ -182,12 +198,13 @@ export class World {
             case 'lab': e.input = new Inv(4, i => ITEM[i].cat === 'science'); break;
             case 'generator': e.fuel = new Inv(1, i => i === 'coal' || i === 'wood'); if (id === 'steam-engine') e.input = new Inv(1, i => i === 'water'); break;
             case 'reactor': e.fuel = new Inv(1, i => i === 'uranium-cell'); break;
-            case 'turret': if (id === 'turret') e.ammo = new Inv(1, i => AMMO.has(i)); break;
+            case 'turret': if (id === 'turret') e.ammo = new Inv(1, i => AMMO.has(i)); else if (id === 'rocket-turret') e.ammo = new Inv(1, i => i === 'rocket'); else if (id === 'flamethrower') e.ammo = new Inv(1, i => i === 'petroleum'); break;
             case 'chest': e.store = new Inv(32); break;
             case 'tank': e.store = new Inv(50, i => FLUIDS.has(i)); break;
             case 'underground': if (!restoring) this.pairUnderground(e); break;
         }
         if (['pole', 'generator', 'solar', 'wind', 'accumulator', 'reactor'].includes(e.kind) || def.power > 0) this.netsDirty = true;
+        if (e.kind === 'shield') e.charge = 0;
         this.hooks.added(e);
         return e;
     }
@@ -214,7 +231,11 @@ export class World {
         this.netsDirty = true; this.hooks.removed(e);
     }
     destroy(e: Ent) { this.hooks.fx('explosion', e.cx, e.cy); this.hooks.sfx('boom', e.cx, e.cy); this.unregister(e); this.hooks.notify(`Разрушено: ${ITEM[e.def.id].name}`, 'bad'); }
-    damage(e: Ent, d: number) { e.hp -= d; if (e.hp <= 0 && this.ents.has(e)) this.destroy(e); }
+    /** Damage a building; energy shield generators in range absorb it first. */
+    damage(e: Ent, d: number) {
+        for (const g of this.near(e.cx, e.cy, 10)) if (g.kind === 'shield' && g.charge > d) { g.charge -= d; g.cd = 0.25; this.hooks.fx('shieldHit', g.cx, g.cy, e.cx, e.cy); return; }
+        e.hp -= d; if (e.hp <= 0 && this.ents.has(e)) this.destroy(e);
+    }
 
     // ------------------------------------------------------------------ item transfer
     private beltSpace(b: Ent, pos: number) { for (const it of b.items) if (Math.abs(it.p - pos) < BELT_GAP - 1e-6) return false; return true; }
@@ -261,7 +282,7 @@ export class World {
             case 'lab': return def.cat === 'science' ? Math.max(0, 10 - t.input!.count(it)) : 0;
             case 'generator': if (t.fuel!.filter!(it)) return Math.max(0, 10 - t.fuel!.count(it)); if (t.input && t.input.filter!(it)) return Math.max(0, 10 - t.input.count(it)); return 0;
             case 'reactor': return it === 'uranium-cell' ? Math.max(0, 4 - t.fuel!.count(it)) : 0;
-            case 'turret': return t.ammo && AMMO.has(it) ? Math.max(0, 20 - t.ammo.count(it)) : 0;
+            case 'turret': return t.ammo && t.ammo.filter!(it) ? Math.max(0, 20 - t.ammo.count(it)) : 0;
             case 'chest': case 'tank': return t.store!.space(it);
             default: return 0;
         }
@@ -421,21 +442,41 @@ export class World {
                 break;
             }
             case 'turret': {
-                const laser = def.id === 'laser-turret', range = laser ? 24 : 18;
+                const id = def.id, laser = id === 'laser-turret', rocket = id === 'rocket-turret', flame = id === 'flamethrower';
+                const range = laser ? 24 : rocket ? 28 : flame ? 11 : 18;
                 e.cd -= dt;
-                if (!e.target || e.target.hp <= 0 || Math.hypot(e.target.x - e.cx, e.target.y - e.cy) > range) e.target = this.nearestEnemy(e.cx, e.cy, range);
-                e.want = laser && !!e.target;
+                if (!e.target || e.target.hp <= 0 || !this.enemies.includes(e.target) || Math.hypot(e.target.x - e.cx, e.target.y - e.cy) > range) e.target = this.nearestEnemy(e.cx, e.cy, range, rocket ? 'any' : flame ? 'ground' : 'any');
+                e.want = laser && !!e.target; e.working = !!e.target;
                 if (!e.target) { e.status = 'Ожидание'; break; }
                 const want = Math.atan2(e.target.y - e.cy, e.target.x - e.cx); let d = want - e.aim; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2;
-                e.aim += Math.sign(d) * Math.min(Math.abs(d), dt * 6);
+                e.aim += Math.sign(d) * Math.min(Math.abs(d), dt * (rocket ? 3 : 6));
                 if (Math.abs(d) > 0.3 || e.cd > 0) break;
-                if (laser) { if (e.sat < 0.3) { e.status = 'Нет энергии'; break; } this.hitEnemy(e.target, 25 * (1 + this.bonus.damage)); e.cd = 0.5; this.hooks.fx('laser', e.cx, e.cy, e.target.x, e.target.y); this.hooks.sfx('laser', e.cx, e.cy); }
-                else {
+                const bonus = 1 + this.bonus.damage;
+                if (laser) { if (e.sat < 0.3) { e.status = 'Нет энергии'; break; } this.hitEnemy(e.target, 26 * bonus); e.cd = 0.45; this.hooks.fx('laser', e.cx, e.cy, e.target.x, e.target.y); this.hooks.sfx('laser', e.cx, e.cy); }
+                else if (rocket) {
+                    const a = e.ammo!.first(); if (!a) { e.status = 'Нет ракет'; break; } e.ammo!.remove(a); this.record(a, 1, true);
+                    const dist = Math.hypot(e.target.x - e.cx, e.target.y - e.cy);
+                    this.shots.push({ id: this.enemySeq++, kind: 'rocket', x: e.cx, y: e.cy, z: 1.2, sx: e.cx, sy: e.cy, tx: e.target.x, ty: e.target.y, t: 0, dur: Math.max(0.5, dist / 16), dmg: 85 * bonus, splash: 2.4, target: e.target });
+                    e.cd = 1.5; this.hooks.fx('launch', e.cx, e.cy, e.target.x, e.target.y); this.hooks.sfx('rocket', e.cx, e.cy);
+                } else if (flame) {
+                    if (e.rounds <= 0) { const a = e.ammo!.first(); if (!a) { e.status = 'Нет топлива'; break; } e.ammo!.remove(a); this.record(a, 1, true); e.rounds = 40; }
+                    e.rounds--; e.cd = 0.1;
+                    for (const m of this.enemies) { if (m.z > 1) continue; const dx = m.x - e.cx, dy = m.y - e.cy, dd = Math.hypot(dx, dy); if (dd > range) continue; let da = Math.atan2(dy, dx) - e.aim; while (da > Math.PI) da -= Math.PI * 2; while (da < -Math.PI) da += Math.PI * 2; if (Math.abs(da) < 0.35) this.hitEnemy(m, 7 * bonus); }
+                    this.hooks.fx('flame', e.cx, e.cy, e.cx + Math.cos(e.aim) * range, e.cy + Math.sin(e.aim) * range); if (Math.random() < 0.15) this.hooks.sfx('flame', e.cx, e.cy);
+                } else {
                     if (e.rounds <= 0) { const a = e.ammo!.first(); if (!a) { e.status = 'Нет патронов'; break; } e.ammo!.remove(a); this.record(a, 1, true); e.rounds = 10; e.recipe = a; }
-                    e.rounds--; e.cd = 0.12; this.hitEnemy(e.target, (e.recipe === 'ammo-ap' ? 10 : 6) * (1 + this.bonus.damage));
+                    e.rounds--; e.cd = 0.12; this.hitEnemy(e.target, (e.recipe === 'ammo-ap' ? 10 : 6) * bonus);
                     this.hooks.fx('shot', e.cx, e.cy, e.target.x, e.target.y); this.hooks.sfx('shot', e.cx, e.cy);
                 }
                 e.status = 'Огонь!';
+                break;
+            }
+            case 'shield': {
+                // energy shield: charges from the grid, absorbs damage to buildings within 10 tiles
+                e.cd -= dt; const cap = 2500;
+                e.want = e.charge < cap; e.working = e.charge > 50;
+                if (e.want) e.charge = Math.min(cap, e.charge + 140 * dt * e.sat);
+                e.status = e.sat <= 0 && e.want ? 'Нет энергии' : `Щит ${Math.round(e.charge / cap * 100)}%`;
                 break;
             }
             case 'repair': {
@@ -517,71 +558,165 @@ export class World {
         const c0x = Math.floor((x - r) / CHUNK) - 1, c1x = Math.floor((x + r) / CHUNK), c0y = Math.floor((y - r) / CHUNK) - 1, c1y = Math.floor((y + r) / CHUNK);
         for (let cy = c0y; cy <= c1y; cy++) for (let cx = c0x; cx <= c1x; cx++) { const s = this.byChunk.get(ckey(cx, cy)); if (s) for (const e of s) if (Math.hypot(e.cx - x, e.cy - y) <= r) yield e; }
     }
-    nearestEnemy(x: number, y: number, r: number): Enemy | null { let b: Enemy | null = null, bd = r; for (const m of this.enemies) { const d = Math.hypot(m.x - x, m.y - y); if (d < bd) { bd = d; b = m; } } return b; }
-    hitEnemy(m: Enemy, d: number) { m.hp -= d; if (m.hp <= 0 && this.enemies.includes(m)) { this.enemies.splice(this.enemies.indexOf(m), 1); this.hooks.fx('splat', m.x, m.y); this.hooks.sfx('screech', m.x, m.y); } }
+    nearestEnemy(x: number, y: number, r: number, mode: 'any' | 'ground' = 'any'): Enemy | null { let b: Enemy | null = null, bd = r; for (const m of this.enemies) { if (m.state === 'under' || (mode === 'ground' && m.z > 1)) continue; const d = Math.hypot(m.x - x, m.y - y); if (d < bd) { bd = d; b = m; } } return b; }
+    /** Armour removes a flat amount per hit (never below 20% of the hit). */
+    hitEnemy(m: Enemy, d: number) {
+        if (m.state === 'under') return;
+        m.hp -= Math.max(d * 0.2, d - m.armor); m.hitT = 0.18;
+        if (m.hp <= 0 && this.enemies.includes(m)) {
+            this.enemies.splice(this.enemies.indexOf(m), 1);
+            this.corpses.push({ id: m.id, type: m.type, x: m.x, y: m.y, ang: m.ang, t: 0 });
+            const big = m.type === 'queen' || m.type === 'titan';
+            this.hooks.fx(big ? 'bigdeath' : 'splat', m.x, m.y, ENEMY[m.type].size); this.hooks.sfx(big ? 'boom' : 'screech', m.x, m.y);
+            if (big) this.hooks.notify(`${ENEMY[m.type].name} уничтожен${m.type === 'queen' ? 'а' : ''}!`, 'good');
+        }
+    }
     hitNest(n: Nest, d: number) { n.hp -= d; if (n.hp <= 0 && n.alive) { n.alive = false; this.nests.delete(n.key); this.deadNests.add(n.key); this.hooks.fx('explosion', n.x, n.y); this.hooks.sfx('boom', n.x, n.y); this.hooks.notify('Гнездо уничтожено!', 'good'); } }
 
     // ------------------------------------------------------------------ enemies
     threat() { let t = 0; for (const e of this.ents) if (['miner', 'furnace', 'assembler', 'generator', 'pumpjack', 'lab', 'reactor'].includes(e.kind)) t++; return t; }
-    spawnEnemy(type: Enemy['type'], x: number, y: number, nest = 0) {
-        const s = ENEMY[type]; const m: Enemy = { id: this.enemySeq++, type, x, y, hp: s.hp, max: s.hp, speed: s.speed, dmg: s.dmg, range: s.range, rate: s.rate, cd: 0, target: null, tp: false, ang: 0, anim: 0, retarget: 0, nest };
+    /** Industrial noise: working machines attract creatures (like pollution). */
+    noiseCenter(): { x: number; y: number; n: number } {
+        let x = 0, y = 0, n = 0;
+        for (const e of this.ents) { const w = e.working ? (e.kind === 'generator' || e.kind === 'furnace' || e.kind === 'miner' ? 3 : 1) : 0.2; x += e.cx * w; y += e.cy * w; n += w; }
+        return n ? { x: x / n, y: y / n, n } : { x: this.player.x, y: this.player.y, n: 0 };
+    }
+    spawnEnemy(type: EType, x: number, y: number, nest = 0, group = 0) {
+        const s = ENEMY[type], k = 1 + this.evo * 1.5;
+        const m: Enemy = { id: this.enemySeq++, type, x, y, z: type === 'flyer' ? 2.2 : 0, hp: s.hp * k, max: s.hp * k, speed: s.speed * (1 + this.evo * 0.15), dmg: s.dmg * (1 + this.evo * 0.6), range: s.range, rate: s.rate, armor: s.armor * (1 + this.evo), detect: s.detect,
+            cd: 0, target: null, tp: false, ang: Math.random() * 6.28, anim: Math.random() * 6, retarget: 0, nest, state: type === 'burrower' ? 'under' : 'move', hitT: 0, atkT: 0, leapT: 0, spawnT: 6, group, fleeT: 0, lx: 0, ly: 0 };
         this.enemies.push(m); return m;
     }
-    /** Attack waves grow with the factory (threat) and come more often at night. */
+    /** Waves: size and composition grow with evolution; bosses every few waves; they head for the noisiest part of the factory. */
     private wave() {
         const T = this.threat(); if (T < 3) { this.attackT = 120; return; }
-        let bx = 0, by = 0, n = 0; for (const e of this.ents) { bx += e.cx; by += e.cy; n++; } bx /= n; by /= n;
+        const base = this.noiseCenter();
         let src: { x: number; y: number } | null = null, bd = 220;
-        for (const ne of this.nests.values()) { const d = Math.hypot(ne.x - bx, ne.y - by); if (ne.alive && d < bd) { bd = d; src = ne; } }
-        if (!src) { // they burrow up from the ground on the edge of the base
-            for (let k = 0; k < 20; k++) { const a = Math.random() * Math.PI * 2, x = Math.round(bx + Math.cos(a) * 50), y = Math.round(by + Math.sin(a) * 50); if (!this.blocked(x, y)) { src = { x, y }; break; } }
-        }
+        for (const ne of this.nests.values()) { const d = Math.hypot(ne.x - base.x, ne.y - base.y); if (ne.alive && d < bd) { bd = d; src = ne; } }
+        if (!src) for (let k = 0; k < 20; k++) { const a = Math.random() * Math.PI * 2, x = Math.round(base.x + Math.cos(a) * 55), y = Math.round(base.y + Math.sin(a) * 55); if (!this.blocked(x, y)) { src = { x, y }; break; } }
         if (!src) return;
-        this.waves++;
-        const size = Math.min(40, 3 + Math.floor(T / 6) + this.waves);
+        this.waves++; const g = this.groupSeq++;
+        const pool = (Object.keys(ENEMY) as EType[]).filter(t => ENEMY[t].evo <= this.evo && t !== 'queen' && t !== 'titan');
+        const size = Math.min(45, 4 + Math.floor(T / 6) + this.waves * 2);
         for (let i = 0; i < size; i++) {
-            const r = Math.random(), type: Enemy['type'] = this.waves > 6 && r < 0.12 ? 'brute' : this.waves > 3 && r < 0.4 ? 'spitter' : 'crawler';
-            this.spawnEnemy(type, src.x + (Math.random() - 0.5) * 4, src.y + (Math.random() - 0.5) * 4);
+            const r = Math.random(); const t = r < 0.35 ? 'crawler' : r < 0.5 && pool.includes('scout') ? 'scout' : pool[Math.floor(Math.random() * pool.length)];
+            if (t === 'burrower') { // they tunnel straight under the defences
+                const a = Math.random() * 6.28; this.spawnEnemy(t, base.x + Math.cos(a) * 30, base.y + Math.sin(a) * 30, 0, g); continue;
+            }
+            this.spawnEnemy(t, src.x + (Math.random() - 0.5) * 5, src.y + (Math.random() - 0.5) * 5, 0, g);
         }
-        const ang = Math.atan2(src.y - by, src.x - bx), dirs = ['востока', 'юго-востока', 'юга', 'юго-запада', 'запада', 'северо-запада', 'севера', 'северо-востока'];
-        this.hooks.notify(`Атака с ${dirs[(Math.round(ang / (Math.PI / 4)) + 8) % 8]}! Врагов: ${size}`, 'bad'); this.hooks.sfx('alarm');
+        let boss = '';
+        if (this.evo >= ENEMY.queen.evo && this.waves % 5 === 0) { this.spawnEnemy('queen', src.x, src.y, 0, g); boss = ' Королева улья!'; }
+        if (this.evo >= ENEMY.titan.evo && this.waves % 8 === 0) { this.spawnEnemy('titan', src.x + 3, src.y, 0, g); boss += ' ТИТАН!'; }
+        const ang = Math.atan2(src.y - base.y, src.x - base.x), dirs = ['востока', 'юго-востока', 'юга', 'юго-запада', 'запада', 'северо-запада', 'севера', 'северо-востока'];
+        this.hooks.notify(`Волна ${this.waves}: атака с ${dirs[(Math.round(ang / (Math.PI / 4)) + 8) % 8]}! Врагов: ${size}.${boss}`, 'bad'); this.hooks.sfx('alarm');
+        this.hooks.fx('wave', src.x, src.y);
+    }
+    private walkable(m: Enemy, x: number, y: number) {
+        if (m.z > 1 || m.state === 'under') return true;
+        if (this.blocked(Math.floor(x), Math.floor(y))) return false;
+        const e = this.at(Math.floor(x), Math.floor(y)); return !e || e.kind === 'belt' || e.kind === 'underground' || e === m.target;
+    }
+    /** Choose a target: brutes/titans go for defences, others for the weakest point (few turrets nearby), everyone for the player if he is close. */
+    private pickTarget(m: Enemy, turrets: Ent[]) {
+        m.target = null; m.tp = false; let best = Infinity;
+        const heavy = m.type === 'brute' || m.type === 'titan';
+        for (const e of this.near(m.x, m.y, 70)) {
+            if (e.kind === 'belt' || e.kind === 'underground') continue;
+            const d = Math.hypot(e.cx - m.x, e.cy - m.y);
+            let guard = 0; if (!heavy) for (const t of turrets) if (Math.hypot(t.cx - e.cx, t.cy - e.cy) < 16) guard++;
+            const score = d + (heavy ? (e.kind === 'turret' || e.kind === 'wall' || e.kind === 'shield' ? -25 : 0) : guard * 7) + (e.working ? -4 : 0);
+            if (score < best) { best = score; m.target = e; }
+        }
+        const pd = Math.hypot(this.player.x - m.x, this.player.y - m.y);
+        if (this.player.hp > 0 && pd < m.detect && (pd < 6 || !m.target || pd < best - 6)) { m.target = null; m.tp = true; }
     }
     private tickEnemies(dt: number) {
+        this.evo = Math.min(1, this.time / 5400 * 0.35 + this.waves * 0.035 + this.threat() * 0.003);
         this.attackT -= dt * (this.isNight() ? 1.4 : 1);
-        if (this.attackT <= 0) { this.wave(); this.attackT = Math.max(100, 300 - this.threat() * 2); }
+        if (this.attackT <= 0) { this.wave(); this.attackT = Math.max(90, 300 - this.threat() * 2 - this.evo * 80); }
         const P = this.player;
-        // nests defend themselves when the player comes close
+        const turrets = [...this.ents].filter(e => e.kind === 'turret');
         for (const n of this.nests.values()) {
             if (!n.alive) continue; const d = Math.hypot(n.x - P.x, n.y - P.y);
-            if (d < 16) { n.cd -= dt; if (n.cd <= 0 && n.spawned < 8) { n.cd = 3; n.spawned++; this.spawnEnemy(Math.random() < 0.3 ? 'spitter' : 'crawler', n.x, n.y, n.key); } }
+            if (d < 18) { n.cd -= dt; if (n.cd <= 0 && n.spawned < 10) { n.cd = 2.6; n.spawned++; const r = Math.random(); this.spawnEnemy(r < 0.3 ? 'spitter' : r < 0.55 ? 'scout' : this.evo > 0.25 && r > 0.9 ? 'stalker' : 'crawler', n.x, n.y, n.key); } }
             else if (d > 40) n.spawned = Math.max(0, n.spawned - dt * 0.05);
         }
         for (let k = this.enemies.length - 1; k >= 0; k--) {
-            const m = this.enemies[k]; m.anim += dt * m.speed * 3; m.cd -= dt; m.retarget -= dt;
-            if (Math.hypot(m.x - P.x, m.y - P.y) > 200) { this.enemies.splice(k, 1); continue; }
-            if (m.retarget <= 0 || (m.target && !this.ents.has(m.target))) {
-                m.retarget = 1.5; m.target = null; m.tp = false;
-                let bd = 60; for (const e of this.near(m.x, m.y, 60)) { const d = Math.hypot(e.cx - m.x, e.cy - m.y); if (d < bd && e.kind !== 'belt') { bd = d; m.target = e; } }
-                if (Math.hypot(P.x - m.x, P.y - m.y) < Math.min(bd, 14) && P.hp > 0) { m.target = null; m.tp = true; }
+            const m = this.enemies[k], S = ENEMY[m.type];
+            m.anim += dt * m.speed * 2.2; m.cd -= dt; m.retarget -= dt; m.hitT = Math.max(0, m.hitT - dt); m.atkT = Math.max(0, m.atkT - dt);
+            if (Math.hypot(m.x - P.x, m.y - P.y) > 220) { this.enemies.splice(k, 1); continue; }
+            // retreat: light creatures run back when badly hurt
+            if (m.state !== 'flee' && m.hp < m.max * 0.28 && (m.type === 'scout' || m.type === 'stalker' || m.type === 'spitter') && Math.random() < dt * 2) { m.state = 'flee'; m.fleeT = 6; }
+            if (m.state === 'flee') {
+                const b = this.noiseCenter(); const a = Math.atan2(m.y - b.y, m.x - b.x); m.ang = a;
+                m.x += Math.cos(a) * m.speed * 1.2 * dt; m.y += Math.sin(a) * m.speed * 1.2 * dt; m.fleeT -= dt;
+                if (m.fleeT <= 0) { this.enemies.splice(k, 1); }
+                continue;
             }
+            // queen keeps hatching her brood
+            if (m.type === 'queen') { m.spawnT -= dt; if (m.spawnT <= 0) { m.spawnT = 7; for (let i = 0; i < 3; i++) this.spawnEnemy(Math.random() < 0.5 ? 'scout' : 'crawler', m.x + Math.cos(i * 2) * 2, m.y + Math.sin(i * 2) * 2, 0, m.group); this.hooks.fx('spawn', m.x, m.y); } }
+            if (m.retarget <= 0 || (m.target && !this.ents.has(m.target))) { m.retarget = 1.2 + Math.random() * 0.6; this.pickTarget(m, turrets); }
             const tx = m.tp ? P.x : m.target ? m.target.cx : m.x, ty = m.tp ? P.y : m.target ? m.target.cy : m.y;
-            const dx = tx - m.x, dy = ty - m.y, dist = Math.hypot(dx, dy) - (m.target ? Math.max(m.target.w, m.target.h) / 2 : 0);
-            if (!m.tp && !m.target) { m.x += Math.cos(m.ang) * m.speed * dt * 0.3; m.y += Math.sin(m.ang) * m.speed * dt * 0.3; if (Math.random() < dt) m.ang = Math.random() * 6.28; continue; }
-            m.ang = Math.atan2(dy, dx);
+            const dx = tx - m.x, dy = ty - m.y, rad = m.target ? Math.max(m.target.w, m.target.h) / 2 : 0, dist = Math.hypot(dx, dy) - rad;
+            if (!m.tp && !m.target) { // idle wandering
+                m.x += Math.cos(m.ang) * m.speed * dt * 0.3; m.y += Math.sin(m.ang) * m.speed * dt * 0.3; if (Math.random() < dt) m.ang = Math.random() * 6.28; if (m.state === 'under' && Math.random() < dt * 0.2) { m.state = 'move'; this.hooks.fx('emerge', m.x, m.y); } continue;
+            }
+            const want = Math.atan2(dy, dx);
+            // burrowers travel underground and erupt next to the target
+            if (m.state === 'under') {
+                m.ang = want; m.x += Math.cos(want) * m.speed * 1.4 * dt; m.y += Math.sin(want) * m.speed * 1.4 * dt;
+                if (Math.random() < dt * 6) this.hooks.fx('dirt', m.x, m.y);
+                if (dist < 3) { m.state = 'move'; this.hooks.fx('emerge', m.x, m.y); this.hooks.sfx('boom', m.x, m.y); }
+                continue;
+            }
+            // stalker pounce
+            if (m.state === 'leap') {
+                m.leapT += dt; const k2 = Math.min(1, m.leapT / 0.55);
+                m.x += (m.lx - m.x) * Math.min(1, dt * 7); m.y += (m.ly - m.y) * Math.min(1, dt * 7); m.z = Math.sin(k2 * Math.PI) * 1.6;
+                if (k2 >= 1) { m.state = 'move'; m.z = 0; m.cd = 0; }
+                continue;
+            }
+            if (m.type === 'stalker' && dist > 2.5 && dist < 7 && m.cd <= 0) { m.state = 'leap'; m.leapT = 0; m.lx = tx - Math.cos(want) * (rad + 0.8); m.ly = ty - Math.sin(want) * (rad + 0.8); m.cd = 4; continue; }
+            m.ang = want;
             if (dist <= m.range) {
                 if (m.cd <= 0) {
-                    m.cd = 1 / m.rate;
-                    if (m.type === 'spitter') { this.hooks.fx('acid', m.x, m.y, tx, ty); this.hooks.sfx('spit', m.x, m.y); }
-                    if (m.tp) this.hurtPlayer(m.dmg); else if (m.target) this.damage(m.target, m.dmg);
+                    m.cd = 1 / m.rate; m.atkT = 0.45;
+                    if (m.type === 'spitter') {
+                        this.shots.push({ id: this.enemySeq++, kind: 'acid', x: m.x, y: m.y, z: 0.6, sx: m.x, sy: m.y, tx, ty, t: 0, dur: Math.max(0.35, dist / 10), dmg: m.dmg, splash: 1.3, target: null }); this.hooks.sfx('spit', m.x, m.y);
+                    } else if (m.type === 'titan') {
+                        this.hooks.fx('stomp', m.x + Math.cos(want) * 2, m.y + Math.sin(want) * 2); this.hooks.sfx('boom', m.x, m.y);
+                        for (const e of this.near(m.x, m.y, 4)) this.damage(e, m.dmg * 0.6); if (Math.hypot(P.x - m.x, P.y - m.y) < 4) this.hurtPlayer(m.dmg * 0.4);
+                        if (m.tp) this.hurtPlayer(m.dmg); else if (m.target) this.damage(m.target, m.dmg);
+                    } else { if (m.tp) this.hurtPlayer(m.dmg); else if (m.target) this.damage(m.target, m.dmg); }
                 }
                 continue;
             }
-            const nx = m.x + Math.cos(m.ang) * m.speed * dt, ny = m.y + Math.sin(m.ang) * m.speed * dt;
-            const blocker = this.at(Math.floor(nx), Math.floor(ny));
-            if (blocker && blocker.kind !== 'belt' && blocker.kind !== 'underground' && blocker !== m.target) { m.target = blocker; m.tp = false; m.retarget = 4; continue; }
-            if (this.blocked(Math.floor(nx), Math.floor(ny))) { const a = m.ang + (m.id % 2 ? 1.3 : -1.3); m.x += Math.cos(a) * m.speed * dt; m.y += Math.sin(a) * m.speed * dt; continue; }
-            m.x = nx; m.y = ny;
+            // move with obstacle avoidance: try straight, then fan out ±35°, ±70°, ±105°
+            const v = m.speed * dt * (m.hitT > 0 ? 0.5 : 1);
+            let moved = false;
+            for (const off of [0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8]) {
+                const a2 = want + off * (m.id % 2 ? 1 : -1), nx = m.x + Math.cos(a2) * v, ny = m.y + Math.sin(a2) * v;
+                if (this.walkable(m, nx, ny)) { m.x = nx; m.y = ny; moved = true; if (off) m.ang = a2; break; }
+            }
+            if (!moved) { // boxed in: chew through whatever is in the way
+                const bl = this.at(Math.floor(m.x + Math.cos(want) * 0.8), Math.floor(m.y + Math.sin(want) * 0.8));
+                if (bl && bl.kind !== 'belt') { m.target = bl; m.tp = false; m.retarget = 4; }
+            }
+            void S;
         }
+        // projectiles
+        for (let k = this.shots.length - 1; k >= 0; k--) {
+            const s = this.shots[k]; s.t += dt;
+            if (s.kind === 'rocket' && s.target && this.enemies.includes(s.target)) { s.tx = s.target.x; s.ty = s.target.y; }
+            const f = Math.min(1, s.t / s.dur);
+            s.x = s.sx + (s.tx - s.sx) * f; s.y = s.sy + (s.ty - s.sy) * f; s.z = (s.kind === 'acid' ? 0.6 : 1.2) + Math.sin(f * Math.PI) * (s.kind === 'acid' ? 2.2 : 3.2);
+            if (f < 1) continue;
+            this.shots.splice(k, 1);
+            if (s.kind === 'rocket') { this.hooks.fx('explosion', s.tx, s.ty, s.splash); this.hooks.sfx('boom', s.tx, s.ty); for (const m of [...this.enemies]) { const d = Math.hypot(m.x - s.tx, m.y - s.ty); if (d < s.splash) this.hitEnemy(m, s.dmg * (1 - d / s.splash * 0.6)); } }
+            else { this.hooks.fx('acidSplash', s.tx, s.ty); for (const e of this.near(s.tx, s.ty, s.splash)) this.damage(e, s.dmg); if (Math.hypot(P.x - s.tx, P.y - s.ty) < s.splash) this.hurtPlayer(s.dmg); }
+        }
+        for (let k = this.corpses.length - 1; k >= 0; k--) { this.corpses[k].t += dt; if (this.corpses[k].t > 2.2) this.corpses.splice(k, 1); }
     }
     hurtPlayer(d: number) { this.hooks.fx('hurt', this.player.x, this.player.y); (this as any).onHurt?.(d); }
 

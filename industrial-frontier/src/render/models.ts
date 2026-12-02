@@ -203,6 +203,25 @@ const BUILDERS: Record<string, (b: MB, w: number, d: number) => void> = {
         slab(b, 2, 2, M.steelDark); b.add(new THREE.CylinderGeometry(0.75, 0.85, 0.4, 8), M.steelDark, [0, 0.3, 0], [0, Math.PI / 8, 0]); b.cyl(0.45, 0.55, 0.3, M.steel, [0, 0.62, 0]);
         const head = b.mesh('head'); head.position.y = 0.98; part(head, new THREE.SphereGeometry(0.42, 16, 12), M.steel).scale.set(1.2, 0.8, 1); part(head, new THREE.CylinderGeometry(0.1, 0.14, 0.7, 12), M.steelDark, [0.55, 0, 0], [0, 0, Math.PI / 2]); part(head, new THREE.SphereGeometry(0.09, 10, 8), M.eRed, [0.92, 0, 0]);
     },
+    'rocket-turret': b => {
+        slab(b, 2, 2, M.steelDark); b.add(new THREE.CylinderGeometry(0.8, 0.9, 0.42, 8), M.steelDark, [0, 0.3, 0], [0, Math.PI / 8, 0]); b.cyl(0.5, 0.6, 0.3, M.steel, [0, 0.64, 0]);
+        const head = b.mesh('head'); head.position.y = 1.05; part(head, new THREE.BoxGeometry(0.5, 0.35, 0.5), M.steelDark);
+        for (const z of [-0.36, 0.36]) { part(head, new THREE.BoxGeometry(0.9, 0.5, 0.36), M.yellow, [0.2, 0.1, z]); for (const [yy, zz] of [[0.0, -0.08], [0.0, 0.08], [0.2, -0.08], [0.2, 0.08]]) part(head, new THREE.CylinderGeometry(0.06, 0.06, 0.05, 10), M.eRed, [0.66, yy, z + zz], [0, 0, Math.PI / 2]); }
+        part(head, new THREE.BoxGeometry(0.2, 0.12, 0.12), M.steel, [0.1, 0.32, 0]);
+    },
+    flamethrower: b => {
+        slab(b, 2, 2, M.steelDark); b.add(new THREE.CylinderGeometry(0.75, 0.85, 0.4, 8), M.steelDark, [0, 0.3, 0], [0, Math.PI / 8, 0]);
+        for (const z of [-0.55, 0.55]) b.cyl(0.22, 0.22, 0.9, M.copper, [-0.45, 0.85, z], [0, 0, 0], 16);
+        pipe(b, [-0.45, 1.25, -0.55], [0, 1.0, 0], 0.05, M.copper); pipe(b, [-0.45, 1.25, 0.55], [0, 1.0, 0], 0.05, M.copper);
+        const head = b.mesh('head'); head.position.y = 0.95; part(head, new THREE.CylinderGeometry(0.32, 0.36, 0.3, 14), M.steel);
+        part(head, new THREE.CylinderGeometry(0.09, 0.12, 0.9, 10), M.steelDark, [0.55, 0.05, 0], [0, 0, Math.PI / 2]); part(head, new THREE.SphereGeometry(0.07, 8, 6), M.eWarm, [1.0, 0.05, 0]);
+    },
+    'shield-gen': b => {
+        slab(b, 2, 2, M.concrete); b.cyl(0.8, 0.9, 0.35, M.steelDark, [0, 0.3, 0], [0, 0, 0], 8);
+        for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + Math.PI / 4; b.box(0.12, 1.3, 0.12, M.steel, [Math.cos(a) * 0.6, 0.95, Math.sin(a) * 0.6], [Math.sin(a) * 0.2, 0, -Math.cos(a) * 0.2], 0.02); }
+        const glow = b.mesh('glow'); part(glow, new THREE.SphereGeometry(0.3, 18, 12), M.eCyan, [0, 1.55, 0]);
+        const spin = b.mesh('spin'); spin.position.y = 1.55; part(spin, new THREE.TorusGeometry(0.5, 0.035, 8, 32), M.steel, [0, 0, 0], [Math.PI / 2, 0, 0]); part(spin, new THREE.TorusGeometry(0.42, 0.03, 8, 32), M.eCyan, [0, 0, 0], [0.4, 0, 0]);
+    },
     wall: b => { b.box(1, 1.1, 1, M.concrete, [0, 0.55, 0], [0, 0, 0], 0.05); b.box(1.02, 0.1, 1.02, M.steelDark, [0, 1.12, 0], [0, 0, 0], 0.02); },
     'repair-station': b => { slab(b, 2, 2, M.steelDark); b.cyl(0.8, 0.85, 0.12, M.steel, [0, 0.18, 0], [0, 0, 0], 24); b.cyl(0.06, 0.08, 1.4, M.steel, [0, 0.9, 0]); for (const r of [0, Math.PI / 2]) b.box(0.7, 0.04, 0.2, M.eGreen, [0, 0.26, 0], [0, r, 0], 0); const spin = b.mesh('spin'); spin.position.y = 1.65; part(spin, new THREE.BoxGeometry(0.6, 0.05, 0.12), M.white); part(spin, new THREE.SphereGeometry(0.07, 8, 6), M.eGreen, [0, 0.08, 0]); },
     radar: b => {
@@ -238,7 +257,7 @@ export function playerModel(): THREE.Group {
     }
     return g;
 }
-export function bugModel(type: 'crawler' | 'spitter' | 'brute'): THREE.Group {
+export function bugModel(type: string): THREE.Group {
     const g = new THREE.Group(), k = type === 'brute' ? 1.9 : type === 'spitter' ? 1.15 : 1;
     const mat = type === 'spitter' ? M.chitinG : type === 'brute' ? M.chitinR : M.chitin;
     part(g, new THREE.SphereGeometry(0.22 * k, 14, 10), mat, [-0.12 * k, 0.28 * k, 0]).scale.set(1.4, 0.8, 1);

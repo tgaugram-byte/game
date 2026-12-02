@@ -13,6 +13,10 @@ import { audio } from '../core/audio';
 import { Saves, Settings } from '../core/save';
 import { initMaterials, M, beltTex, buildingModel, playerModel, bugModel, nestModel, droneModel, itemGeometries, itemShape, tex } from './models';
 import { buildChunk, ChunkMesh } from './terrain';
+import { creature, animate as animateCreature, animateDeath } from './enemies';
+import { VFX } from './vfx';
+import { Atmosphere } from './atmos';
+import { ENEMY } from '../sim/world';
 import type { UI } from '../ui/ui';
 
 const NAMES = Object.fromEntries(Object.entries(ITEM).map(([k, v]) => [k, v.name]));
@@ -54,6 +58,9 @@ export class GameView {
     private lastTile: [number, number] | null = null; private lastPlaced = -1; private mineInfo: { progress: number; label: string } | null = null;
     private autosaveT = 0; private demoT = 0; private ray = new THREE.Raycaster(); private ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
     private off: (() => void)[] = [];
+    vfx!: VFX; atmos!: Atmosphere; speed = 1; private waveZoom = 0;
+    private corpseMeshes = new Map<number, THREE.Group>(); private shotMeshes = new Map<number, THREE.Object3D>(); private domes = new Map<Ent, THREE.Mesh>();
+    private wires!: THREE.LineSegments; private wireSig = ''; private domeMat!: THREE.ShaderMaterial; private stains = new Map<Ent, THREE.Mesh>();
 
     constructor(public renderer: THREE.WebGLRenderer, opts: { seed: number; save?: any; demo?: boolean }, ui: UI | null) {
         this.ui = ui; const demo = !!opts.demo;
@@ -101,6 +108,15 @@ export class GameView {
         for (const [k, g] of Object.entries(geos)) { const m = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ roughness: 0.45, metalness: 0.5 }), 6000); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.count = 0; m.castShadow = true; m.frustumCulled = false; s.add(m); this.items[k] = m; }
         for (const it of ITEMS) this.itemColor[it.id] = new THREE.Color(it.color);
         this.pModel = playerModel(); s.add(this.pModel);
+        this.vfx = new VFX(s); this.atmos = new Atmosphere(s);
+        // glowing power lines between poles
+        this.wires = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: new THREE.Color(0.5, 1.6, 2.6), toneMapped: false, transparent: true, opacity: 0.75 })); this.wires.frustumCulled = false; s.add(this.wires);
+        // energy-shield dome: fresnel rim + hex pattern + hit pulse
+        this.domeMat = new THREE.ShaderMaterial({
+            uniforms: { t: { value: 0 }, hit: { value: 0 }, col: { value: new THREE.Color(0.3, 1.4, 2.2) } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+            vertexShader: 'varying vec3 vN; varying vec3 vV; varying vec3 vP; void main(){ vec4 wp = modelMatrix * vec4(position,1.0); vP = position; vN = normalize(mat3(modelMatrix) * normal); vV = normalize(cameraPosition - wp.xyz); gl_Position = projectionMatrix * viewMatrix * wp; }',
+            fragmentShader: 'uniform float t; uniform float hit; uniform vec3 col; varying vec3 vN; varying vec3 vV; varying vec3 vP; void main(){ float f = pow(1.0 - abs(dot(vN, vV)), 2.5); vec2 h = vP.xz * 1.6 + vec2(vP.y * 0.8); float hex = smoothstep(0.88, 1.0, max(abs(sin(h.x * 3.0)), abs(sin((h.x * 0.5 + h.y * 0.866) * 3.0)))); float scan = smoothstep(0.96, 1.0, sin(vP.y * 2.0 - t * 2.0)); gl_FragColor = vec4(col * (f * 0.55 + hex * 0.08 + scan * 0.12 + hit * 0.5), 1.0); }'
+        });
         // effects
         const soft = (c0: string, c1: string) => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d')!; const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, c0); gr.addColorStop(1, c1); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
         this.smokeMat = new THREE.SpriteMaterial({ map: soft('rgba(150,145,140,.75)', 'rgba(120,115,110,0)'), transparent: true, depthWrite: false });
@@ -120,6 +136,7 @@ export class GameView {
         this.composer.addPass(new RenderPass(this.scene, this.camera));
         try { this.gtao = new GTAOPass(this.scene, this.camera, 1, 1); (this.gtao as any).updateGtaoMaterial?.({ radius: 0.9, distanceExponent: 1.5, thickness: 1.2, scale: 1.2 }); (this.gtao as any).blendIntensity = 0.95; this.composer.addPass(this.gtao); } catch { this.gtao = null; }
         this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.5, 0.55, 0.85); this.composer.addPass(this.bloom);
+        this.composer.addPass(this.atmos.godrays); this.composer.addPass(this.atmos.tilt);
         this.composer.addPass(new OutputPass());
         this.applyQuality();
     }
@@ -130,6 +147,8 @@ export class GameView {
         this.renderer.shadowMap.enabled = q !== 'low'; this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
         if (this.gtao) this.gtao.enabled = q === 'ultra' || q === 'high';
         this.bloom.enabled = q !== 'low';
+        this.atmos.godrays.enabled = q === 'ultra' || q === 'high'; this.atmos.tilt.enabled = (q === 'ultra' || q === 'high') && (Settings.data as any).dof !== false;
+        this.atmos.clouds.forEach(c => c.visible = q !== 'low'); this.atmos.dust.visible = q !== 'low';
         this.renderer.setPixelRatio(Math.min(devicePixelRatio, q === 'ultra' ? 2 : q === 'low' ? 1 : 1.5));
         this.resize();
     }
@@ -317,13 +336,26 @@ export class GameView {
         }
     }
     private effect(t: string, x: number, y: number, x2 = 0, y2 = 0) {
-        const line = (c: THREE.Color, life: number) => this.lines.push({ a: new THREE.Vector3(x, 0.9, y), b: new THREE.Vector3(x2, 0.4, y2), t: life, c });
-        if (t === 'shot') { line(new THREE.Color(4, 3.2, 1.5), 0.05); this.burst(x2, 0.4, y2, 2, 'spark', 0.5); }
-        else if (t === 'laser') { line(new THREE.Color(6, 0.4, 0.5), 0.15); this.burst(x2, 0.4, y2, 3, 'spark', 0.6); }
-        else if (t === 'repair') line(new THREE.Color(0.6, 5, 1), 0.2);
-        else if (t === 'acid') line(new THREE.Color(1.5, 4, 0.5), 0.25);
-        else if (t === 'explosion') { this.burst(x, 0.6, y, 30, 'spark', 1.4); this.burst(x, 0.5, y, 12, 'smoke', 1.5); this.flashes.push({ p: new THREE.Vector3(x, 1.5, y), t: 0.5 }); }
-        else if (t === 'splat') this.burst(x, 0.3, y, 8, 'spark', 0.6);
+        const V = this.vfx, line = (c: THREE.Color, life: number) => this.lines.push({ a: new THREE.Vector3(x, 0.9, y), b: new THREE.Vector3(x2, 0.4, y2), t: life, c });
+        const near = (k: number) => { const d = Math.hypot(x - this.target.x, y - this.target.z); if (d < 30) V.trauma = Math.min(1, V.trauma + k * (1 - d / 30)); };
+        switch (t) {
+            case 'shot': { line(new THREE.Color(4, 3.2, 1.5), 0.05); V.emit('spark', x2, 0.4, y2, 2, 0.5); const a = Math.atan2(y2 - y, x2 - x); V.emit('glow', x + Math.cos(a) * 1.4, 1.0, y + Math.sin(a) * 1.4, 1, 0, 0.7); break; }
+            case 'laser': { V.beam(new THREE.Vector3(x, 0.98, y).add(new THREE.Vector3(Math.cos(Math.atan2(y2 - y, x2 - x)), 0, Math.sin(Math.atan2(y2 - y, x2 - x))).multiplyScalar(0.9)), new THREE.Vector3(x2, 0.5, y2), new THREE.Color(1.2, 3.5, 8), 0.18, 0.07); V.emit('spark', x2, 0.5, y2, 5, 0.6); V.emit('glow', x2, 0.5, y2, 1, 0, 0.8); break; }
+            case 'repair': line(new THREE.Color(0.6, 5, 1), 0.2); break;
+            case 'launch': { const a = Math.atan2(y2 - y, x2 - x); V.emit('smoke', x - Math.cos(a), 1.1, y - Math.sin(a), 4, 0.6, 0.6); V.emit('glow', x, 1.2, y, 1, 0, 1); break; }
+            case 'flame': V.flame(new THREE.Vector3(x + (x2 - x) * 0.09, 1.0, y + (y2 - y) * 0.09), new THREE.Vector3(x2, 0.5, y2)); if (Math.random() < 0.2) this.vfx.flashes.push({ p: new THREE.Vector3(x2 * 0.3 + x * 0.7, 1.2, y2 * 0.3 + y * 0.7), t: 0.12, c: new THREE.Color('#ff8a3a'), i: 20 }); if (Math.random() < 0.05) V.decal('scorch', x2 * 0.5 + x * 0.5, y2 * 0.5 + y * 0.5, 1.4, 25); break;
+            case 'explosion': V.explosion(x, y, Math.max(0.8, x2 || 1)); near(0.5); break;
+            case 'bigdeath': V.explosion(x, y, 2.4); V.emit('goo', x, 0.8, y, 40, 1.4); V.decal('acid', x, y, 5, 60); V.decal('crack', x, y, 6, 80); near(0.9); break;
+            case 'splat': V.emit('goo', x, 0.5, y, 14, 0.8); V.decal('acid', x, y, 1.0 + (x2 || 1) * 0.6, 30); break;
+            case 'acidSplash': V.emit('acid', x, 0.3, y, 16, 0.8); V.decal('acid', x, y, 1.8, 20); break;
+            case 'shieldHit': { const d = this.domes.get(this.world.at(Math.floor(x), Math.floor(y))!); if (d) d.userData.hit = 1; V.emit('glow', x2, 1, y2, 1, 0, 1.4); V.emit('spark', x2, 1, y2, 4, 0.5); break; }
+            case 'dirt': V.emit('dirt', x, 0.1, y, 2, 0.4, 0.6); if (Math.random() < 0.3) V.decal('crack', x, y, 1.2, 15); break;
+            case 'emerge': V.emit('dirt', x, 0.2, y, 18, 1.6, 1.4); V.debrisBurst(x, 0.2, y, 22, 1.1); V.ring(x, y, 4, 0.6, new THREE.Color(1.2, 0.9, 0.6)); V.decal('crack', x, y, 3.5, 60); near(0.4); break;
+            case 'stomp': V.ring(x, y, 7, 0.7, new THREE.Color(1.6, 1.2, 0.8)); V.emit('dirt', x, 0.2, y, 14, 1.2, 1.6); V.debrisBurst(x, 0.2, y, 12, 0.8); V.decal('crack', x, y, 4, 50); near(0.7); break;
+            case 'spawn': V.emit('goo', x, 0.6, y, 12, 0.6); V.ring(x, y, 2.5, 0.5, new THREE.Color(2, 0.4, 1.6)); break;
+            case 'wave': this.waveZoom = 1; break;
+            case 'hurt': near(0.25); break;
+        }
     }
     private bar(x: number, y: number, z: number, w: number, f: number, col?: string) {
         if (this.barN + 2 > this.bars.length) return;
@@ -342,7 +374,7 @@ export class GameView {
         this.sky.material.uniforms.sunPosition.value.copy(sunDir);
         const warm = new THREE.Color('#ff9a4a').lerp(new THREE.Color('#fff1dc'), THREE.MathUtils.clamp((elev - 4) / 30, 0, 1));
         this.sun.color.copy(warm); this.sun.intensity = Math.max(0, Math.min(1, (elev + 2) / 8)) * 3.4;
-        this.hemi.intensity = 0.12 + 0.55 * day; this.hemi.color.set(day > 0.2 ? '#ffe2c0' : '#7a8ab8');
+        this.hemi.intensity = 0.2 + 0.5 * day; this.hemi.color.set(day > 0.2 ? '#ffe2c0' : '#7a8ab8');
         const fogC = new THREE.Color('#0b1020').lerp(new THREE.Color('#c99c74'), Math.min(1, day * 1.6));
         (this.scene.fog as THREE.FogExp2).color.copy(fogC);
         this.renderer.toneMappingExposure = 0.55 + 0.4 * Math.min(1, day * 1.5);
@@ -361,8 +393,8 @@ export class GameView {
         const dt = Math.min(0.1, dms / 1000); this.t += dt;
         const W = this.world, P = this.player;
         if (!this.paused) {
-            this.acc += dt; let n = 0;
-            while (this.acc >= 1 / 30 && n < 4) { W.tick(1 / 30); this.acc -= 1 / 30; n++; } if (n === 4) this.acc = 0;
+            this.acc += dt * (this.demo ? 1 : this.speed); let n = 0; const lim = 4 * Math.max(1, this.speed);
+            while (this.acc >= 1 / 30 && n < lim) { W.tick(1 / 30); this.acc -= 1 / 30; n++; } if (n >= lim) this.acc = 0;
         }
         if (this.demo) this.demoTick(dt);
         else if (!this.paused) this.playerTick(dt);
@@ -374,6 +406,9 @@ export class GameView {
         this.drawItems();
         this.drawUnits(dt);
         this.drawFx(dt, day);
+        this.vfx.update(dt, day); for (const f of this.vfx.flashes) if (!this.flashes.includes(f as any)) this.flashes.push(f as any); this.vfx.flashes.length = 0;
+        { const sd = this.sky.material.uniforms.sunPosition.value as THREE.Vector3; this.atmos.update(this.t, this.camera, this.target, sd, day, new THREE.Vector2(innerWidth, innerHeight)); this.domeMat.uniforms.t.value = this.t; }
+        this.drawDefense(dt);
         this.drawCursor();
         for (let i = this.barN; i < this.bars.length; i++) this.bars[i].visible = false;
         (this.water.material as THREE.MeshStandardMaterial).normalMap!.offset.set(this.t * 0.01, this.t * 0.006);
@@ -414,6 +449,8 @@ export class GameView {
         const T = this.target, d = this.dist, p = this.pitch;
         this.camera.position.set(T.x + Math.cos(this.yaw) * Math.cos(p) * d * -Math.sin(0) + Math.sin(this.yaw) * Math.cos(p) * d, T.y + Math.sin(p) * d, T.z + Math.cos(this.yaw) * Math.cos(p) * d);
         this.camera.lookAt(T);
+        if (this.vfx && this.vfx.trauma > 0) { const k = this.vfx.trauma * this.vfx.trauma * 0.6; this.camera.position.x += (Math.random() - 0.5) * k; this.camera.position.y += (Math.random() - 0.5) * k; this.camera.position.z += (Math.random() - 0.5) * k; }
+        if (this.waveZoom > 0) { this.waveZoom = Math.max(0, this.waveZoom - dt * 0.5); this.camera.position.lerp(T, -Math.sin(this.waveZoom * Math.PI) * 0.12); }
         // visible ground rectangle (for streaming, culling, minimap)
         let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; const v = new THREE.Vector3();
         for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
@@ -449,7 +486,7 @@ export class GameView {
         }
         // night: give the nearest lit lamps/furnaces real point lights (fixed pool: no shader recompiles)
         lit.forEach(l => l.d = l.p.distanceToSquared(this.target)); lit.sort((a, b) => a.d - b.d);
-        this.lights.forEach((L, i) => { const f = this.flashes[i]; if (f) { L.position.copy(f.p); L.intensity = 40 * f.t; L.color.set('#ffb060'); L.distance = 14; return; } const l = lit[i - this.flashes.length]; if (l && night > 0.25) { L.position.set(l.p.x, 2.2, l.p.z); L.intensity = 6 * night; L.color.set('#ffb070'); L.distance = 9; } else L.intensity = 0; });
+        this.lights.forEach((L, i) => { const f = this.flashes[i]; if (f) { L.position.copy(f.p); L.intensity = ((f as any).i || 40) * f.t; L.color.copy((f as any).c || new THREE.Color('#ffb060')); L.distance = 16; return; } const l = lit[i - this.flashes.length]; if (l && night > 0.25) { L.position.set(l.p.x, 2.2, l.p.z); L.intensity = 6 * night; L.color.set('#ffb070'); L.distance = 9; } else L.intensity = 0; });
         this.flashes = this.flashes.filter(f => (f.t -= dt) > 0);
     }
     private drawItems() {
@@ -476,17 +513,65 @@ export class GameView {
         if (P.hp < W.player.max && !this.demo) this.bar(P.x, 1.45, P.y, 0.8, P.hp / W.player.max);
         while (this.droneMeshes.length < P.drones.length) { const d = droneModel(); this.scene.add(d); this.droneMeshes.push(d); }
         this.droneMeshes.forEach((d, i) => { const q = P.drones[i]; d.visible = !!q; if (q) { d.position.set(q.x, 1.6 + Math.sin(this.t * 3 + i) * 0.1, q.y); d.rotation.y += dt * 4; } });
-        // enemies
-        const seen = new Set<number>();
+        // enemies: animated creatures, flyers hover, burrowers are hidden underground
+        const seen = new Set<number>(), cam = this.target, far = this.dist * 1.6;
         for (const m of W.enemies) {
             seen.add(m.id); let g = this.enemyMeshes.get(m.id);
-            if (!g) { g = bugModel(m.type); this.scene.add(g); this.enemyMeshes.set(m.id, g); }
-            g.position.set(m.x, 0, m.y); g.rotation.y = -m.ang;
-            g.children.forEach(c => { if (c.name === 'leg') c.rotation.y = Math.sin(m.anim * 3 + c.userData.ph * 2) * 0.35; });
-            if (m.hp < m.max) this.bar(m.x, m.type === 'brute' ? 1.4 : 0.9, m.y, 0.7, m.hp / m.max, '#ff5a4a');
+            if (!g) { g = creature(m.type); this.scene.add(g); this.enemyMeshes.set(m.id, g); }
+            g.visible = m.state !== 'under';
+            if (!g.visible) continue;
+            g.position.set(m.x, m.z, m.y); g.rotation.y = -m.ang;
+            if (Math.abs(m.x - cam.x) < far && Math.abs(m.y - cam.z) < far) animateCreature(g, m, this.t);
+            const sz = ENEMY[m.type].size;
+            if (m.hp < m.max) this.bar(m.x, m.z + 0.6 + sz * 0.55, m.y, 0.5 + sz * 0.25, m.hp / m.max, '#ff5a4a');
         }
         for (const [id, g] of this.enemyMeshes) if (!seen.has(id)) { this.scene.remove(g); this.enemyMeshes.delete(id); }
+        // corpses: death animation
+        const cs = new Set<number>();
+        for (const c of W.corpses) { cs.add(c.id); let g = this.corpseMeshes.get(c.id); if (!g) { g = creature(c.type); g.position.set(c.x, 0, c.y); g.rotation.y = -c.ang; this.scene.add(g); this.corpseMeshes.set(c.id, g); } animateDeath(g, c); }
+        for (const [id, g] of this.corpseMeshes) if (!cs.has(id)) { this.scene.remove(g); this.corpseMeshes.delete(id); }
+        // projectiles: rockets with smoke trails, glowing acid globs
+        const ss = new Set<number>();
+        for (const sh of W.shots) {
+            ss.add(sh.id); let o = this.shotMeshes.get(sh.id);
+            if (!o) {
+                if (sh.kind === 'rocket') { const g = new THREE.Group(); const b = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.45, 8).rotateZ(Math.PI / 2), M.steel); const f = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(6, 3, 1), toneMapped: false })); f.position.x = -0.26; g.add(b, f); o = g; }
+                else o = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.4, 4.5, 0.6), toneMapped: false }));
+                this.scene.add(o); this.shotMeshes.set(sh.id, o);
+            }
+            const prev = o.position.clone(); o.position.set(sh.x, sh.z, sh.y);
+            if (prev.lengthSq() > 0) { const dir = o.position.clone().sub(prev); if (dir.lengthSq() > 1e-6) { o.lookAt(o.position.clone().add(dir)); o.rotateY(-Math.PI / 2); } }
+            if (sh.kind === 'rocket') this.vfx.emit('smoke', sh.x, sh.z, sh.y, 1, 0.15, 0.35); else if (Math.random() < 0.5) this.vfx.emit('acid', sh.x, sh.z, sh.y, 1, 0.2, 0.6);
+        }
+        for (const [id, o] of this.shotMeshes) if (!ss.has(id)) { this.scene.remove(o); this.shotMeshes.delete(id); }
         for (const [k, g] of this.nestMeshes) { const n = W.nests.get(k); if (!n || !n.alive) { this.scene.remove(g); this.nestMeshes.delete(k); } else { g.scale.setScalar(1.3 + Math.sin(this.t * 1.5 + k) * 0.03); if (n.hp < 600) this.bar(n.x, 2.2, n.y, 1.4, n.hp / 600, '#ff5a4a'); } }
+    }
+    private drawDefense(dt: number) {
+        const W = this.world;
+        for (const e of this.visible) {
+            if (e.kind === 'shield') {
+                let d = this.domes.get(e);
+                if (!d) { d = new THREE.Mesh(new THREE.SphereGeometry(10, 40, 20, 0, Math.PI * 2, 0, Math.PI / 2), this.domeMat.clone()); d.position.set(e.cx, 0, e.cy); d.renderOrder = 5; this.scene.add(d); this.domes.set(e, d); d.userData.hit = 0; }
+                const on = e.charge > 50 || this.demo; d.visible = on; d.userData.hit = Math.max(0, d.userData.hit - dt * 3);
+                const u = (d.material as THREE.ShaderMaterial).uniforms; u.t.value = this.t; u.hit.value = d.userData.hit; d.scale.setScalar(0.96 + Math.min(1, e.charge / 2500) * 0.04);
+                const g = this.views.get(e); const p = g?.userData.p; if (p?.spin && on) p.spin.rotation.y += dt * 3; if (p?.glow) p.glow.visible = on;
+            }
+            if (!this.stains.has(e) && ['miner', 'assembler', 'generator', 'pumpjack', 'refinery', 'chem', 'furnace'].includes(e.kind)) {
+                const m = new THREE.Mesh(new THREE.PlaneGeometry(e.w + 1.2, e.h + 1.2).rotateX(-Math.PI / 2), (this.vfx as any).decalMats.oil); m.position.set(e.cx, 0.02, e.cy); m.rotation.y = (e.x * 7 + e.y * 3) % 6; m.renderOrder = 1; this.scene.add(m); this.stains.set(e, m);
+            }
+        }
+        for (const [e, d] of this.domes) if (!W.ents.has(e)) { this.scene.remove(d); this.domes.delete(e); }
+        for (const [e, m] of this.stains) if (!W.ents.has(e)) { this.scene.remove(m); this.stains.delete(e); }
+        // power lines (rebuilt only when the visible pole set changes)
+        const poles = this.visible.filter(e => e.kind === 'pole'); const sig = poles.map(e => e.id).join(',');
+        if (sig !== this.wireSig) {
+            this.wireSig = sig; const pts: number[] = [];
+            for (let i = 0; i < poles.length; i++) for (let j = i + 1; j < poles.length; j++) {
+                const a = poles[i], b = poles[j], r = 7.5; if (Math.hypot(a.cx - b.cx, a.cy - b.cy) > r) continue;
+                for (const side of [-0.32, 0.32]) { let px = a.cx, py = 2.95, pz = a.cy + side; for (let k = 1; k <= 10; k++) { const f = k / 10, x = a.cx + (b.cx - a.cx) * f, z = a.cy + side + (b.cy - a.cy) * f, y = 2.95 - Math.sin(f * Math.PI) * 0.45; pts.push(px, py, pz, x, y, z); px = x; py = y; pz = z; } }
+            }
+            this.wires.geometry.dispose(); this.wires.geometry = new THREE.BufferGeometry(); this.wires.geometry.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+        }
     }
     private drawFx(dt: number, day: number) {
         for (const f of this.fx) {

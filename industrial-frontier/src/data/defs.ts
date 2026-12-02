@@ -42,6 +42,7 @@ export const ITEMS: ItemDef[] = [
     I('ammo', 'Магазин патронов', 'combat', '#d6b03a', 4, '10 выстрелов. Для турелей и личного оружия.', 200),
     I('ammo-ap', 'Бронебойный магазин', 'combat', '#d64a3a', 12, 'Урон выше на 70%.', 200),
     I('armor', 'Тяжёлая броня', 'combat', '#6a7a8a', 120, 'Снижает получаемый урон на 40%. Надевается автоматически.', 1),
+    I('rocket', 'Ракета', 'combat', '#d64a2a', 30, 'Самонаводящаяся ракета для ракетной установки. Урон по площади.', 100),
     I('drone', 'Боевой дрон', 'combat', '#4ad0e0', 60, 'Клавиша G: выпустить дрона-защитника на 3 минуты.', 20),
     // buildings (items placed into the world)
     I('belt', 'Конвейер', 'logistics', '#e3b23c', 3, 'Перевозит предметы. Принимает их сзади и с боков.'),
@@ -69,6 +70,9 @@ export const ITEMS: ItemDef[] = [
     I('reactor', 'Атомный реактор', 'power', '#3ac04a', 2000, '10 МВт на урановых твэлах.', 5),
     I('turret', 'Пулемётная турель', 'combat', '#7a7a5a', 40, 'Стреляет магазинами патронов. Дальность 18.', 50),
     I('laser-turret', 'Лазерная турель', 'combat', '#a04a5a', 150, 'Стреляет электричеством. Дальность 24.', 50),
+    I('rocket-turret', 'Ракетная установка', 'combat', '#8a5a3a', 200, 'Дальность 28, самонаводящиеся ракеты с уроном по площади.', 20),
+    I('flamethrower', 'Огнемётная турель', 'combat', '#c0602a', 120, 'Дальность 11, жжёт всех в конусе. Топливо: баллоны газа.', 20),
+    I('shield-gen', 'Генератор щита', 'combat', '#4ad0e0', 300, 'Энергетический купол радиусом 10: поглощает урон по зданиям.', 10),
     I('wall', 'Каменная стена', 'combat', '#9a9a9a', 5, 'Задерживает врагов.', 100),
     I('repair-station', 'Ремонтная станция', 'combat', '#5aa05a', 100, 'Её дроны чинят здания в радиусе 12.', 20),
     I('radar', 'Радар', 'logistics', '#6a9aa0', 60, 'Постепенно разведывает территорию вокруг.', 20),
@@ -78,7 +82,7 @@ export const ITEM: Record<string, ItemDef> = Object.fromEntries(ITEMS.map(i => [
 
 // ---------------------------------------------------------------- buildings
 export type BKind = 'belt' | 'underground' | 'splitter' | 'inserter' | 'pole' | 'chest' | 'tank' | 'miner' | 'furnace' | 'assembler'
-    | 'pumpjack' | 'offshore' | 'lab' | 'generator' | 'solar' | 'accumulator' | 'reactor' | 'turret' | 'wall' | 'wind' | 'repair' | 'radar' | 'lamp';
+    | 'pumpjack' | 'offshore' | 'lab' | 'generator' | 'solar' | 'accumulator' | 'reactor' | 'turret' | 'wall' | 'wind' | 'shield' | 'repair' | 'radar' | 'lamp';
 export interface BuildingDef {
     id: string; kind: BKind; w: number; h: number; hp: number;
     power: number;          // kW drawn when working (0 = no electricity)
@@ -115,6 +119,9 @@ export const BUILDINGS: BuildingDef[] = [
     B('reactor', 'reactor', 4, 4, 800, 0, 10000, { light: 5 }),
     B('turret', 'turret', 2, 2, 400, 0, 0),
     B('laser-turret', 'turret', 2, 2, 600, 800, 0),
+    B('rocket-turret', 'turret', 2, 2, 550, 0, 0),
+    B('flamethrower', 'turret', 2, 2, 500, 0, 0),
+    B('shield-gen', 'shield', 2, 2, 350, 400, 0, { light: 4 }),
     B('wall', 'wall', 1, 1, 350, 0, 0),
     B('repair-station', 'repair', 2, 2, 250, 100, 0, { light: 2 }),
     B('radar', 'radar', 3, 3, 250, 300, 0),
@@ -157,6 +164,10 @@ export const RECIPES: Recipe[] = [
     R('drone', 1, 8, [['circuit', 5], ['steel', 2], ['battery', 2]], 'craft', true),
     R('turret', 1, 8, [['gear', 10], ['copper-plate', 10], ['iron-plate', 20]], 'craft', true),
     R('laser-turret', 1, 20, [['steel', 20], ['circuit', 20], ['battery', 12]], 'craft', true),
+    R('rocket', 1, 4, [['steel', 1], ['sulfur', 2], ['circuit', 1]], 'craft', true),
+    R('rocket-turret', 1, 12, [['steel', 15], ['circuit', 10], ['gear', 10]], 'craft', true),
+    R('flamethrower', 1, 10, [['steel', 10], ['gear', 10], ['iron-plate', 20]], 'craft', true),
+    R('shield-gen', 1, 15, [['steel', 20], ['adv-circuit', 10], ['battery', 10]], 'craft', true),
     R('wall', 1, 0.5, [['brick', 5]], 'craft', true),
     R('repair-station', 1, 10, [['steel', 10], ['circuit', 10], ['gear', 10]], 'craft', true),
     // logistics
@@ -216,6 +227,9 @@ export const TECHS: Tech[] = [
     T('chemsci', 'Химические пакеты', 'Химия', { 'sci-red': 150, 'sci-green': 150 }, ['electronics', 'batteries'], ['sci-blue'], 'Синий научный пакет.'),
     T('laser', 'Лазерные турели', 'Военные технологии', { 'sci-red': 150, 'sci-green': 150, 'sci-mil': 100 }, ['military2', 'batteries'], ['laser-turret'], 'Турели на электричестве.', { damage: 0.2 }),
     T('efurnace', 'Электрометаллургия', 'Металлургия', { 'sci-red': 100, 'sci-green': 100, 'sci-blue': 100 }, ['chemsci'], ['e-furnace'], 'Электропечи.'),
+    T('flamers', 'Огнемёты', 'Военные технологии', { 'sci-red': 80, 'sci-green': 80 }, ['military2', 'oil'], ['flamethrower'], 'Огнемётные турели на нефтяном газе.'),
+    T('rockets', 'Ракетное оружие', 'Военные технологии', { 'sci-red': 120, 'sci-green': 120, 'sci-mil': 120 }, ['military2', 'plastics'], ['rocket', 'rocket-turret'], 'Ракетные установки и самонаводящиеся ракеты.', { damage: 0.1 }),
+    T('shields', 'Энергетические щиты', 'Военные технологии', { 'sci-red': 150, 'sci-green': 150, 'sci-blue': 150 }, ['batteries', 'chemsci'], ['shield-gen'], 'Купола, которые поглощают урон по зданиям.'),
     T('robotics', 'Робототехника', 'Робототехника', { 'sci-red': 150, 'sci-green': 150, 'sci-blue': 150 }, ['chemsci'], ['repair-station', 'drone'], 'Ремонтные станции и боевые дроны.'),
     T('exo', 'Экзоскелет', 'Робототехника', { 'sci-red': 100, 'sci-green': 100, 'sci-blue': 100 }, ['robotics'], [], 'Скорость персонажа +40%, ручной крафт +50%.', { speed: 0.4, craft: 0.5 }),
     T('nuclear', 'Ядерная энергетика', 'Ядерная энергетика', { 'sci-red': 300, 'sci-green': 300, 'sci-blue': 300 }, ['chemsci', 'steam'], ['uranium-cell', 'reactor'], 'Урановые твэлы и реактор на 10 МВт.')
