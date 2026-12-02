@@ -3,7 +3,7 @@ import { Physics } from '../physics/Physics';
 import { InputManager } from '../input/InputManager';
 import { MaterialLibrary } from '../level/MaterialLibrary';
 import { MeshBuilder } from '../level/MeshBuilder';
-import { ArchitectureBuilder } from '../level/ArchitectureBuilder';
+import { ArchitectureBuilder, type LightSpec } from '../level/ArchitectureBuilder';
 import { LEVELS, PLAYER_START } from '../level/LevelData';
 import { PlayerController } from '../player/PlayerController';
 import { MobileControls } from '../ui/MobileControls';
@@ -17,6 +17,7 @@ import { AudioManager } from '../audio/AudioManager';
 import { Hud } from '../ui/Hud';
 import { Story } from '../game/Story';
 import { ROOMS } from '../level/LevelData';
+import { buildLamp, type LampKind } from '../world/Lamps';
 
 export class Game {
     app!: pc.AppBase;
@@ -38,6 +39,7 @@ export class Game {
     audio = new AudioManager();
     hud!: Hud;
     story!: Story;
+    private pendingLights: Parameters<Game['buildLights']>[0] = [];
     private flicker: { light: pc.LightComponent; base: number; bulb: pc.StandardMaterial; t: number }[] = [];
 
     constructor(private canvas: HTMLCanvasElement) {
@@ -57,6 +59,7 @@ export class Game {
             this.buildWorld(lib);
             this.props = new PropSystem(this.app, this.physics);
             await this.props.load('./assets/', f => loading.progress(0.7 + f * 0.28));
+            this.buildLights(this.pendingLights);
             this.doors = new DoorSystem(this.app, this.physics, lib);
             this.doors.build();
             this.ix = new InteractionSystem(this.physics);
@@ -125,7 +128,7 @@ export class Game {
         this.stats.triangles = mb.triangleCount;
         this.stats.colliders = arch.colliders.length;
 
-        this.buildLights(arch.lights);
+        this.pendingLights = arch.lights;
         const q = QUALITY[this.settings.quality];
         // Player
         this.player = new PlayerController(this.app, this.physics, this.input, q);
@@ -149,50 +152,33 @@ export class Game {
     }
 
     /** Cozy-but-scary lighting: warm 2700K pools with shades, cold moon through windows, flicker in the bad wiring. */
-    private buildLights(lights: { pos: [number, number, number]; color: [number, number, number]; intensity: number; range: number; room: string }[]) {
+    private buildLights(lights: LightSpec[]) {
         const q = QUALITY[this.settings.quality];
         const hi = this.settings.quality === 'high' || this.settings.quality === 'ultra';
         const shadowRooms = new Set(['G2', 'G8', 'F10', 'F3']);
         const flickerRooms = new Set(['F6', 'B1', 'B4']);
-        const shadeMat = new pc.StandardMaterial(); shadeMat.diffuse = new pc.Color(0.35, 0.22, 0.12); shadeMat.emissive = new pc.Color(1.0, 0.62, 0.3); shadeMat.emissiveIntensity = 0.6; shadeMat.cull = pc.CULLFACE_NONE; shadeMat.update();
-        const poleMat = new pc.StandardMaterial(); poleMat.diffuse = new pc.Color(0.18, 0.13, 0.09); poleMat.gloss = 0.5; poleMat.update();
         for (const l of lights) {
+            let kind: LampKind = flickerRooms.has(l.room) ? 'bare' : l.on ? 'table' : l.standing ? 'floor' : 'pendant';
+            let base = new pc.Vec3(l.pos[0], l.pos[1], l.pos[2]);
+            if (l.on) {
+                const prop = this.props?.entities.get(l.on);
+                if (prop) base = new pc.Vec3(prop.center.x, prop.center.y + prop.half.y, prop.center.z);
+                else kind = 'pendant';
+            } else if (kind === 'pendant' || kind === 'bare') {
+                const room = ROOMS.find(r => r.id === l.room)!;
+                const L = room.level === 'F' ? 3.05 + 2.6 : room.level === 'B' ? -2.5 + 2.25 : 2.8;
+                base = new pc.Vec3(l.pos[0], L, l.pos[2]);
+            }
+            const fx = buildLamp(this.app, kind, base, l.color);
             const e = new pc.Entity('lamp_' + l.room);
-            e.setPosition(l.pos[0], l.pos[1], l.pos[2]);
+            e.setPosition(fx.lightPos);
             const shadows = hi && shadowRooms.has(l.room);
             e.addComponent('light', {
                 type: 'omni', color: new pc.Color(...l.color), intensity: l.intensity * 1.25, range: l.range,
                 falloffMode: pc.LIGHTFALLOFF_INVERSESQUARED, castShadows: shadows, shadowResolution: 512, shadowBias: 0.25, normalOffsetBias: 0.06
             });
             this.app.root.addChild(e);
-            const bulbMat = new pc.StandardMaterial();
-            bulbMat.emissive = new pc.Color(l.color[0], l.color[1] * 0.95, l.color[2] * 0.85); bulbMat.emissiveIntensity = 3; bulbMat.diffuse = new pc.Color(0, 0, 0); bulbMat.update();
-            const bulb = new pc.Entity('bulb');
-            bulb.addComponent('render', { type: 'sphere', material: bulbMat, castShadows: false });
-            bulb.setLocalScale(0.07, 0.09, 0.07);
-            e.addChild(bulb);
-            const room = ROOMS.find(r => r.id === l.room)!;
-            const standing = (room.lamp?.height ?? 9) < 1.6;
-            if (flickerRooms.has(l.room)) {
-                // bare bulb on a cord
-                const cord = new pc.Entity('cord'); cord.addComponent('render', { type: 'cylinder', material: poleMat, castShadows: false });
-                cord.setLocalScale(0.008, 0.45, 0.008); cord.setLocalPosition(0, 0.27, 0); e.addChild(cord);
-                this.flicker.push({ light: e.light!, base: l.intensity * 1.25, bulb: bulbMat, t: Math.random() * 10 });
-            } else {
-                // fabric shade (open cone) - warm glow through cloth
-                const shade = new pc.Entity('shade'); shade.addComponent('render', { type: 'cone', material: shadeMat, castShadows: false });
-                shade.setLocalScale(standing ? 0.36 : 0.42, 0.24, standing ? 0.36 : 0.42); shade.setLocalPosition(0, 0.05, 0); e.addChild(shade);
-                if (standing) {
-                    const pole = new pc.Entity('pole'); pole.addComponent('render', { type: 'cylinder', material: poleMat });
-                    const h = l.pos[1] - (room.level === 'F' ? 3.05 : room.level === 'B' ? -2.5 : 0);
-                    pole.setLocalScale(0.025, h, 0.025); pole.setLocalPosition(0, -h / 2, 0); e.addChild(pole);
-                    const foot = new pc.Entity('foot'); foot.addComponent('render', { type: 'cylinder', material: poleMat });
-                    foot.setLocalScale(0.26, 0.02, 0.26); foot.setLocalPosition(0, -h + 0.01, 0); e.addChild(foot);
-                } else {
-                    const cord = new pc.Entity('cord'); cord.addComponent('render', { type: 'cylinder', material: poleMat, castShadows: false });
-                    cord.setLocalScale(0.01, 0.35, 0.01); cord.setLocalPosition(0, 0.3, 0); e.addChild(cord);
-                }
-            }
+            if (flickerRooms.has(l.room)) this.flicker.push({ light: e.light!, base: l.intensity * 1.25, bulb: fx.bulbMat, t: Math.random() * 10 });
         }
         // Moonlight: one shadowed directional on high/ultra; elsewhere narrow cold spots behind every window.
         const moonCol = new pc.Color(0.5, 0.6, 0.78);
@@ -273,7 +259,7 @@ export class Game {
         const cp = cam.getPosition(), fw = cam.forward;
         this.audio.setListener(cp, fw);
         if (this.hud && !this.hud.noteOpen) {
-            const it = this.ix.update(cp, fw);
+            const it = this.ix.update(cp, fw, this.player.collider);
             this.hud.setPrompt(it ? it.label() : null);
             if (this.input.interact && it) it.act();
         } else if (this.hud && this.input.interact) this.hud.closeNote();

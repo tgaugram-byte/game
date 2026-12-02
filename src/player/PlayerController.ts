@@ -21,7 +21,7 @@ export class PlayerController {
     readonly camera = new pc.Entity('camera');
     readonly flashlight = new pc.Entity('flashlight');
     private body!: RAPIER.RigidBody;
-    private collider!: RAPIER.Collider;
+    collider!: RAPIER.Collider;
     private cc!: RAPIER.KinematicCharacterController;
     private yaw = 0; pitch = 0;
     private vel = new pc.Vec3();

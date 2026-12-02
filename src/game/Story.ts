@@ -171,8 +171,6 @@ export class Story {
                 }
             });
         }
-        const m = this.props.entities.get('wardrobe_master');
-        if (m) this.physics.addStaticBoxes([{ center: [m.center.x, m.center.y, m.center.z], half: [m.half.x - 0.03, m.half.y, m.half.z - 0.03] }]);
     }
 
     private syncWardrobe() {

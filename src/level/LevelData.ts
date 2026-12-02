@@ -25,7 +25,7 @@ export interface Room extends Rect {
     surface: Surface;
     acoustic: Acoustic;
     /** Lamp: null = no working light in this room (flashlight only). */
-    lamp: { color: [number, number, number]; intensity: number; height?: number; offset?: [number, number] } | null;
+    lamp: { color: [number, number, number]; intensity: number; height?: number; offset?: [number, number]; on?: string } | null;
 }
 
 /** 'h' = wall line at constant z (runs along X); 'v' = wall line at constant x (runs along Z). */
@@ -85,18 +85,18 @@ export const ROOMS: Room[] = [
     { id: 'G5', name: 'Ванная', level: 'G', x0: 2.5, z0: 5, x1: 7, z1: 8, floor: 'tiles_floor', wall: 'tiles_wall_green', ceiling: 'plaster_white', surface: 'tile', acoustic: 'tile', lamp: null },
     { id: 'G6', name: 'Кабинет', level: 'G', x0: 0, z0: 8, x1: 7, z1: 13, floor: 'parquet', wall: 'wood_dark', ceiling: 'plaster_nicotine', surface: 'wood', acoustic: 'soft', lamp: null },
     { id: 'G7', name: 'Столовая', level: 'G', x0: 10.5, z0: 0, x1: 18, z1: 5, floor: 'parquet', wall: 'wallpaper_ochre', ceiling: 'plaster_nicotine', surface: 'wood', acoustic: 'hard', lamp: null },
-    { id: 'G8', name: 'Гостиная', level: 'G', x0: 10.5, z0: 5, x1: 18, z1: 13, floor: 'parquet', wall: 'wallpaper_ochre', ceiling: 'plaster_nicotine', surface: 'wood', acoustic: 'soft', lamp: { color: warm, intensity: 1.1, offset: [16.2, 11.0], height: 1.5 } },
+    { id: 'G8', name: 'Гостиная', level: 'G', x0: 10.5, z0: 5, x1: 18, z1: 13, floor: 'parquet', wall: 'wallpaper_ochre', ceiling: 'plaster_nicotine', surface: 'wood', acoustic: 'soft', lamp: { color: warm, intensity: 1.1, offset: [16.3, 11.9], height: 0 } },
     // ---------- First floor ----------
     { id: 'F1', name: 'Верхний холл', level: 'F', x0: 7, z0: 0, x1: 10.5, z1: 9, floor: 'carpet_red', wall: 'wallpaper_faded', ceiling: 'plaster_nicotine', surface: 'carpet', acoustic: 'hard', lamp: null },
     { id: 'F2', name: 'Детская', level: 'F', x0: 0, z0: 0, x1: 7, z1: 5, floor: 'planks', wall: 'wallpaper_faded', ceiling: 'plaster_white', surface: 'wood', acoustic: 'soft', lamp: null },
-    { id: 'F3', name: 'Спальня хозяина', level: 'F', x0: 10.5, z0: 0, x1: 18, z1: 6, floor: 'carpet_red', wall: 'wallpaper_green', ceiling: 'plaster_nicotine', surface: 'carpet', acoustic: 'soft', lamp: { color: warm, intensity: 0.6, offset: [16.8, 1.2], height: 0.9 } },
+    { id: 'F3', name: 'Спальня хозяина', level: 'F', x0: 10.5, z0: 0, x1: 18, z1: 6, floor: 'carpet_red', wall: 'wallpaper_green', ceiling: 'plaster_nicotine', surface: 'carpet', acoustic: 'soft', lamp: { color: warm, intensity: 0.55, on: 'nightstand_master' } },
     { id: 'F4', name: 'Санузел хозяина', level: 'F', x0: 14, z0: 6, x1: 18, z1: 9, floor: 'tiles_floor', wall: 'tiles_wall_green', ceiling: 'plaster_white', surface: 'tile', acoustic: 'tile', lamp: null },
     { id: 'F5', name: 'Бельевой шкаф', level: 'F', x0: 5, z0: 5, x1: 7, z1: 9, floor: 'planks_dark', wall: 'plaster_raw', ceiling: 'plaster_raw', surface: 'wood_creaky', acoustic: 'closet', lamp: null },
     { id: 'F6', name: 'Второй коридор', level: 'F', x0: 0, z0: 9, x1: 18, z1: 10.5, floor: 'planks', wall: 'wallpaper_green', ceiling: 'plaster_nicotine', surface: 'wood_creaky', acoustic: 'corridor', lamp: { color: bulb, intensity: 0.7, offset: [5.0, 9.75] } },
     { id: 'F7', name: 'Архив', level: 'F', x0: 0, z0: 5, x1: 5, z1: 9, floor: 'planks_dark', wall: 'plaster_white', ceiling: 'plaster_white', surface: 'wood', acoustic: 'hard', lamp: null },
     { id: 'F8', name: 'Верхняя ванная', level: 'F', x0: 10.5, z0: 6, x1: 14, z1: 9, floor: 'tiles_floor', wall: 'tiles_wall_green', ceiling: 'plaster_white', surface: 'tile', acoustic: 'tile', lamp: null },
     { id: 'F9', name: 'Чулан', level: 'F', x0: 0, z0: 10.5, x1: 7, z1: 13, floor: 'planks_dark', wall: 'plaster_raw', ceiling: 'plaster_raw', surface: 'wood_creaky', acoustic: 'closet', lamp: null },
-    { id: 'F10', name: 'Комната жильца', level: 'F', x0: 7, z0: 10.5, x1: 11, z1: 13, floor: 'planks', wall: 'wallpaper_faded', ceiling: 'plaster_white', surface: 'wood', acoustic: 'soft', lamp: { color: bulb, intensity: 0.45, offset: [10.3, 12.4], height: 0.8 } },
+    { id: 'F10', name: 'Комната жильца', level: 'F', x0: 7, z0: 10.5, x1: 11, z1: 13, floor: 'planks', wall: 'wallpaper_faded', ceiling: 'plaster_white', surface: 'wood', acoustic: 'soft', lamp: { color: warm, intensity: 0.5, on: 'nightstand_tenant' } },
     { id: 'F11', name: 'Гостевая', level: 'F', x0: 11, z0: 10.5, x1: 18, z1: 13, floor: 'planks', wall: 'wallpaper_faded', ceiling: 'plaster_white', surface: 'wood', acoustic: 'soft', lamp: null },
     // ---------- Basement (revised layout, see DEVELOPMENT_LOG stage 3) ----------
     { id: 'B1', name: 'Лестничная площадка', level: 'B', x0: 8.5, z0: 4, x1: 11, z1: 12, floor: 'concrete', wall: 'plaster_raw', ceiling: 'plaster_raw', surface: 'concrete', acoustic: 'basement', lamp: { color: bulb, intensity: 0.7, offset: [9.0, 10.8] } },

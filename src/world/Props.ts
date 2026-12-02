@@ -4,20 +4,20 @@ import type { Physics } from '../physics/Physics';
 import type { BoxCollider } from '../level/ArchitectureBuilder';
 
 /** CC0 furniture from Poly Haven (see CREDITS.md). Positions follow docs/LEVEL_DESIGN.md rooms. */
-export interface Placement { model: string; level: LevelId; x: number; z: number; rot: number; fit?: number; id?: string; noCollide?: boolean; }
+export interface Placement { model: string; level: LevelId; x: number; z: number; rot: number; fit?: number; id?: string; noCollide?: boolean; movable?: boolean; }
 
 export const PLACEMENTS: Placement[] = [
     // F10 tenant room (player start)
     { model: 'GothicBed_01', level: 'F', x: 10.05, z: 11.95, rot: -90, fit: 2.1 },
-    { model: 'ClassicNightstand_01', level: 'F', x: 10.65, z: 10.85, rot: 180, fit: 0.5 },
-    { model: 'GothicCabinet_01', level: 'F', x: 7.42, z: 11.9, rot: 90, fit: 1.15, id: 'wardrobe_tenant' },
+    { model: 'ClassicNightstand_01', level: 'F', x: 10.65, z: 10.85, rot: 180, fit: 0.5, id: 'nightstand_tenant' },
+    { model: 'GothicCabinet_01', level: 'F', x: 7.42, z: 11.9, rot: 90, fit: 1.15, id: 'wardrobe_tenant', movable: true },
     // F11 guest room (resident 6)
     { model: 'GothicBed_01', level: 'F', x: 16.9, z: 11.95, rot: -90, fit: 2.1 },
     { model: 'ClassicNightstand_01', level: 'F', x: 15.5, z: 12.6, rot: 180, fit: 0.5 },
     // F3 master bedroom
     { model: 'GothicBed_01', level: 'F', x: 14.4, z: 1.35, rot: 180, fit: 2.1 },
     { model: 'ClassicNightstand_01', level: 'F', x: 13.05, z: 0.55, rot: 180, fit: 0.5 },
-    { model: 'ClassicNightstand_01', level: 'F', x: 15.75, z: 0.55, rot: 180, fit: 0.5 },
+    { model: 'ClassicNightstand_01', level: 'F', x: 15.75, z: 0.55, rot: 180, fit: 0.5, id: 'nightstand_master' },
     { model: 'ArmChair_01', level: 'F', x: 17.2, z: 4.9, rot: -135, fit: 0.85 },
     { model: 'GothicCabinet_01', level: 'F', x: 11.0, z: 4.6, rot: 90, fit: 1.15, id: 'wardrobe_master' },
     // F2 nursery
@@ -80,7 +80,7 @@ export class PropSystem {
             for (const r of holder.findComponents('render') as pc.RenderComponent[]) { r.castShadows = true; r.receiveShadows = true; }
             const half = w.halfExtents.clone(), center = w.center.clone();
             if (p.id) this.entities.set(p.id, { entity: holder, half, center });
-            else if (!p.noCollide) this.colliders.push({ center: [center.x, center.y, center.z], half: [Math.max(half.x - 0.03, 0.05), half.y, Math.max(half.z - 0.03, 0.05)] });
+            if (!p.noCollide && !p.movable) this.colliders.push({ center: [center.x, center.y, center.z], half: [Math.max(half.x - 0.03, 0.05), half.y, Math.max(half.z - 0.03, 0.05)] });
         }
         this.physics.addStaticBoxes(this.colliders);
     }

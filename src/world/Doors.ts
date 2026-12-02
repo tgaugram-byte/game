@@ -8,7 +8,7 @@ import { bus } from '../core/EventBus';
 
 const DOOR_KINDS = new Set(['door', 'double', 'low_door', 'front']);
 
-interface Leaf { pivot: pc.Entity; base: number; sign: number; w: number; h: number; t: number; body: RAPIER.RigidBody; }
+interface Leaf { pivot: pc.Entity; base: number; sign: number; dir: number; w: number; h: number; t: number; body: RAPIER.RigidBody; }
 
 export class Door {
     open = false;
@@ -29,11 +29,12 @@ export class Door {
         if (open === this.open) return;
         if (open && from) {
             const d = from.clone().sub(this.center);
+            // swing = side of the wall the leaves move to: always the side away from whoever opens it
             this.swing = d.dot(this.normal) > 0 ? -1 : 1;
         }
         this.open = open;
         this.target = open ? 1 : 0;
-        this.speed = speed === 'slow' ? 0.55 : speed === 'fast' ? 3.2 : 1.5;
+        this.speed = speed === 'slow' ? 0.5 : speed === 'fast' ? 2.6 : 1.1;
         bus.emit('door:state', { id: this.o.id, open, pos: [this.center.x, this.center.y, this.center.z], speed });
         const radius = speed === 'slow' ? 2.5 : speed === 'fast' ? 12 : 6;
         bus.emit('noise', { pos: [this.center.x, this.center.y, this.center.z], radius, source: 'door' });
@@ -78,7 +79,10 @@ export class DoorSystem {
             pivot.addChild(knob); pivot.addChild(knob2);
             this.app.root.addChild(pivot);
             const { body } = this.physics.createKinematicBox(w / 2, h / 2, Math.max(t / 2, 0.03));
-            door.leaves.push({ pivot, base, sign: i === 1 ? -1 : 1, w, h, t, body });
+            // Which yaw direction moves this leaf's free edge towards +normal?
+            const br = base * Math.PI / 180;
+            const dir = Math.sign(-(Math.sin(br) * normal.x + Math.cos(br) * normal.z)) || 1;
+            door.leaves.push({ pivot, base, sign: i === 1 ? -1 : 1, dir, w, h, t, body });
         }
         void wallT;
         this.syncBodies(door, true);
@@ -113,7 +117,7 @@ export class DoorSystem {
         const ease = d.angle * d.angle * (3 - 2 * d.angle);
         const maxAng = d.o.kind === 'double' ? 88 : 96;
         for (const l of d.leaves) {
-            const yaw = l.base + d.swing * l.sign * ease * maxAng * (l.base % 360 === 0 || l.base === 180 ? -1 : -1);
+            const yaw = l.base + d.swing * l.dir * ease * maxAng;
             l.pivot.setEulerAngles(0, yaw, 0);
             if (!force && !d.moving) continue;
             const m = l.pivot.getWorldTransform();

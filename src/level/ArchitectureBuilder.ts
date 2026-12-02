@@ -7,7 +7,7 @@ import { MeshBuilder, type V3 } from './MeshBuilder';
 /** Static collider: axis-aligned box, optionally rotated about X (ramps). */
 export interface BoxCollider { center: V3; half: V3; rotX?: number; tag?: string; }
 
-export interface LightSpec { pos: V3; color: [number, number, number]; intensity: number; range: number; room: string; }
+export interface LightSpec { pos: V3; color: [number, number, number]; intensity: number; range: number; room: string; on?: string; standing?: boolean; }
 
 export interface ArchitectureResult { colliders: BoxCollider[]; lights: LightSpec[]; stats: { walls: number; openings: number } }
 
@@ -370,7 +370,7 @@ export class ArchitectureBuilder {
             const [x, z] = r.lamp.offset ?? [(r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2];
             const y = L.y + (r.lamp.height ?? L.wallHeight - 0.45);
             const diag = Math.hypot(r.x1 - r.x0, r.z1 - r.z0);
-            this.lights.push({ pos: [x, y, z], color: r.lamp.color, intensity: r.lamp.intensity, range: Math.min(7.5, Math.max(3.5, diag * 0.75)), room: r.id });
+            this.lights.push({ pos: [x, r.lamp.height === 0 ? L.y : y, z], color: r.lamp.color, intensity: r.lamp.intensity, range: r.lamp.on ? 4.2 : Math.min(7.5, Math.max(3.5, diag * 0.75)), room: r.id, on: r.lamp.on, standing: r.lamp.height === 0 });
         }
     }
 }
