@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#140a26">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Rail Rush: Город Ветров</title>
+<!-- arcade fonts with Cyrillic support -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Russo+One&family=Rubik:wght@500;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<!-- Three.js core + examples (post-processing) from CDN, resolved by bare specifiers -->
+<script type="importmap">
+{ "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="game"></div>
+
+<div id="loading"><div class="logo small"><span>RAIL</span><span>RUSH</span></div><div class="spinner"></div><p>Загрузка города…</p></div>
+
+<div id="ui">
+  <!-- ============================== MAIN MENU -->
+  <section id="menu" class="screen hidden">
+    <header class="topbar">
+      <div class="chip"><i class="coin"></i><b id="mCoins">0</b></div>
+      <div class="chip"><i class="ico-board"></i><b id="mBoards">3</b></div>
+    </header>
+    <div class="logo"><span>RAIL</span><span>RUSH</span><em>Город Ветров</em></div>
+    <div class="menu-bottom">
+      <div class="best">Рекорд <b id="mBest">0</b></div>
+      <button class="btn big" id="btnPlay">Играть</button>
+      <div class="row">
+        <button class="btn pink" id="btnShop">Магазин</button>
+        <button class="btn blue" id="btnRecords">Рекорды</button>
+        <button class="btn violet" id="btnSettings">Настройки</button>
+      </div>
+      <p class="tip">Свайпы: ← → смена пути · ↑ прыжок · ↓ подкат · двойной тап: ховерборд</p>
+    </div>
+  </section>
+
+  <!-- ============================== HUD -->
+  <section id="hud" class="hidden">
+    <button id="btnPause" class="round" aria-label="Пауза"><i></i><i></i></button>
+    <div class="score-box">
+      <div class="score"><span id="hMult" class="mult">x1</span><span id="hScore">0</span></div>
+      <div class="coins"><i class="coin"></i><span id="hCoins">0</span></div>
+    </div>
+    <div id="pups"></div>
+    <div id="combo" class="hidden">КОМБО ×5</div>
+    <button id="btnBoard" aria-label="Ховерборд"><i class="ico-board"></i><span id="boardN">3</span></button>
+    <div id="hint" class="hidden">Свайпай, чтобы уворачиваться<small>Двойной тап или пробел: ховерборд</small></div>
+  </section>
+
+  <!-- ============================== PAUSE -->
+  <section id="pause" class="panel hidden"><div class="card">
+    <h2>Пауза</h2>
+    <button class="btn big" id="btnResume">Дальше</button>
+    <div class="row"><button class="btn blue" id="btnRestart">Заново</button><button class="btn pink" id="btnQuit">В меню</button></div>
+  </div></section>
+
+  <!-- ============================== GAME OVER -->
+  <section id="over" class="panel hidden"><div class="card wide">
+    <h2 class="tilt">Попался!</h2>
+    <div id="oNew" class="newbest hidden">Новый рекорд!</div>
+    <div class="stats">
+      <div><small>Очки</small><b id="oScore">0</b></div>
+      <div><small>Монеты</small><b id="oCoins">0</b></div>
+      <div><small>Рекорд</small><b id="oBest">0</b></div>
+    </div>
+    <p id="oRank" class="rank"></p>
+    <label class="name">Имя в таблице <input id="nameInput" maxlength="14"></label>
+    <table id="oTable" class="table"></table>
+    <button class="btn gold" id="btnRevive">Продолжить · <i class="coin"></i><span id="reviveCost">500</span></button>
+    <div class="row"><button class="btn big" id="btnAgain">Ещё раз</button><button class="btn blue" id="btnMenu">Меню</button></div>
+  </div></section>
+
+  <!-- ============================== SHOP -->
+  <section id="shop" class="panel hidden"><div class="card wide">
+    <h2>Магазин</h2>
+    <div class="chip center"><i class="coin"></i><b id="sCoins">0</b></div>
+    <div class="tabs"><button data-tab="skin">Герои</button><button data-tab="deck">Ховерборды</button><button data-tab="extra">Разное</button></div>
+    <div id="shopList" class="grid"></div>
+    <button class="btn blue" data-back>Назад</button>
+  </div></section>
+
+  <!-- ============================== RECORDS -->
+  <section id="records" class="panel hidden"><div class="card wide">
+    <h2>Рекорды</h2>
+    <table id="rTable" class="table"></table>
+    <button class="btn blue" data-back>Назад</button>
+  </div></section>
+
+  <!-- ============================== SETTINGS -->
+  <section id="settings" class="panel hidden"><div class="card">
+    <h2>Настройки</h2>
+    <label class="opt">Звуки <input type="checkbox" id="setSound"><span class="sw"></span></label>
+    <label class="opt">Музыка <input type="checkbox" id="setMusic"><span class="sw"></span></label>
+    <label class="opt">Графика <select id="setQuality"><option value="high">Высокая (свечение, тени)</option><option value="low">Быстрая</option></select></label>
+    <label class="opt">Имя <input id="setName" maxlength="14"></label>
+    <button class="btn blue" data-back>Назад</button>
+  </div></section>
+
+  <div id="toasts"></div>
+  <div id="flash"></div>
+</div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

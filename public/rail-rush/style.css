@@ -1,0 +1,142 @@
+/* =====================================================================
+   Rail Rush UI: street-art / graffiti look with neon accents.
+   Fonts: "Russo One" (headlines, numbers), "Rubik" (text).
+   ===================================================================== */
+:root {
+  --ink: #140a26; --ink2: #24124a;
+  --pink: #ff2e88; --cyan: #19f0e0; --yellow: #ffd23f; --violet: #8b5cff; --green: #2fd36a; --orange: #ff7a2e;
+  --sat: env(safe-area-inset-top, 0px); --sab: env(safe-area-inset-bottom, 0px); --sal: env(safe-area-inset-left, 0px); --sar: env(safe-area-inset-right, 0px);
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ink); color: #fff; font-family: Rubik, system-ui, sans-serif; touch-action: none; overscroll-behavior: none; }
+#game, #game canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+.hidden { display: none !important; }
+#ui { position: fixed; inset: 0; pointer-events: none; z-index: 2; }
+#ui > * { pointer-events: auto; }
+#hud { pointer-events: none !important; }
+#hud > button { pointer-events: auto; }
+
+/* ---------------------------------------------------------------- loading */
+#loading { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+  background: radial-gradient(circle at 50% 40%, #3a1d6e, var(--ink) 70%); transition: opacity .5s; }
+#loading.gone { opacity: 0; pointer-events: none; }
+#loading p { font-family: "Russo One"; letter-spacing: .2em; text-transform: uppercase; opacity: .8; }
+.spinner { width: 46px; height: 46px; border-radius: 50%; border: 5px solid rgba(255,255,255,.15); border-top-color: var(--yellow); animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ---------------------------------------------------------------- logo: spray-painted, tilted, layered shadow */
+.logo { display: flex; flex-direction: column; align-items: center; transform: rotate(-5deg); filter: drop-shadow(0 10px 24px rgba(0,0,0,.5)); }
+.logo span { font-family: "Russo One"; font-size: clamp(52px, 13vw, 112px); line-height: .86; color: var(--yellow);
+  -webkit-text-stroke: 3px var(--ink); text-shadow: 4px 4px 0 var(--pink), 8px 8px 0 var(--ink), 0 0 30px rgba(255,46,136,.6); }
+.logo span + span { color: var(--cyan); text-shadow: 4px 4px 0 var(--violet), 8px 8px 0 var(--ink), 0 0 30px rgba(25,240,224,.6); margin-left: .6em; }
+.logo em { margin-top: 14px; font-style: normal; font-family: "Russo One"; font-size: clamp(15px, 3.6vw, 24px); letter-spacing: .3em; text-transform: uppercase; padding: 6px 16px;
+  background: var(--pink); color: #fff; transform: skewX(-12deg); box-shadow: 4px 4px 0 var(--ink); }
+.logo.small span { font-size: 54px; }
+
+/* ---------------------------------------------------------------- buttons: chunky sticker style */
+.btn { font: 900 17px/1 "Russo One", sans-serif; letter-spacing: .06em; text-transform: uppercase; color: #fff; border: 3px solid var(--ink); border-radius: 14px; padding: 14px 22px; cursor: pointer;
+  background: linear-gradient(180deg, #4dff9a, var(--green)); box-shadow: 0 6px 0 var(--ink), 0 10px 20px rgba(0,0,0,.35); text-shadow: 2px 2px 0 rgba(0,0,0,.3);
+  transform: rotate(-1deg); transition: transform .08s, box-shadow .08s, filter .15s; }
+.btn:hover { filter: brightness(1.08); transform: rotate(0) scale(1.03); }
+.btn:active { transform: translateY(5px); box-shadow: 0 1px 0 var(--ink), 0 3px 8px rgba(0,0,0,.35); }
+.btn[disabled] { filter: grayscale(.9) brightness(.7); pointer-events: none; }
+.btn.big { font-size: 26px; padding: 18px 54px; animation: pulse 1.6s ease-in-out infinite; }
+.btn.blue { background: linear-gradient(180deg, #5fd0ff, #1f8fe0); transform: rotate(1deg); }
+.btn.pink { background: linear-gradient(180deg, #ff6aaa, var(--pink)); }
+.btn.violet { background: linear-gradient(180deg, #a98bff, var(--violet)); transform: rotate(1.5deg); }
+.btn.gold { background: linear-gradient(180deg, #ffe680, #f2a900); color: var(--ink); text-shadow: none; }
+.btn.sm { font-size: 13px; padding: 9px 14px; border-radius: 11px; }
+@keyframes pulse { 50% { transform: scale(1.05) rotate(-1deg); box-shadow: 0 6px 0 var(--ink), 0 0 30px rgba(47,211,106,.7); } }
+.row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+.round { width: 50px; height: 50px; border-radius: 50%; border: 3px solid var(--ink); background: rgba(20,10,38,.6); box-shadow: 0 4px 0 var(--ink); display: flex; gap: 6px; align-items: center; justify-content: center; }
+.round i { width: 6px; height: 18px; background: #fff; border-radius: 2px; }
+
+/* ---------------------------------------------------------------- icons */
+.coin { display: inline-block; width: 1em; height: 1em; border-radius: 50%; vertical-align: -0.12em; background: radial-gradient(circle at 35% 30%, #fff7c2, #ffd23f 45%, #d48a00); box-shadow: inset 0 0 0 2px #b97700, 0 0 10px rgba(255,210,63,.6); }
+.ico-board { display: inline-block; width: 1.5em; height: .55em; border-radius: 1em; background: linear-gradient(90deg, var(--cyan), #6fd8ff); box-shadow: 0 0 10px var(--cyan); }
+
+/* ---------------------------------------------------------------- menu */
+.screen { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: calc(var(--sat) + 16px) 16px calc(var(--sab) + 16px);
+  background: linear-gradient(180deg, rgba(20,10,38,.35), transparent 30%, transparent 55%, rgba(20,10,38,.75)); }
+.topbar { width: 100%; display: flex; justify-content: space-between; }
+.chip { display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px; border-radius: 999px; background: rgba(20,10,38,.7); border: 2px solid rgba(255,255,255,.18); font: 20px "Russo One"; }
+.chip.center { display: flex; width: max-content; margin: 0 auto 10px; }
+.menu-bottom { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.best { font: 18px "Russo One"; letter-spacing: .12em; text-transform: uppercase; text-shadow: 0 2px 8px rgba(0,0,0,.7); }
+.best b { color: var(--yellow); }
+.tip { margin: 0; font-size: 12.5px; opacity: .8; text-align: center; text-shadow: 0 2px 6px #000; }
+
+/* ---------------------------------------------------------------- HUD */
+#hud { position: absolute; inset: 0; }
+#btnPause { position: absolute; top: calc(var(--sat) + 12px); left: calc(var(--sal) + 12px); }
+.score-box { position: absolute; top: calc(var(--sat) + 10px); right: calc(var(--sar) + 14px); text-align: right; }
+.score { font: clamp(28px, 7vw, 44px) "Russo One"; font-variant-numeric: tabular-nums; -webkit-text-stroke: 2px var(--ink); text-shadow: 3px 3px 0 var(--ink); }
+.mult { display: inline-block; margin-right: 8px; padding: 2px 10px; font-size: .55em; vertical-align: .35em; background: var(--pink); border: 3px solid var(--ink); border-radius: 10px; -webkit-text-stroke: 0; transform: rotate(-6deg); box-shadow: 0 0 16px rgba(255,46,136,.7); }
+.mult.bump { animation: bump .5s; }
+@keyframes bump { 30% { transform: rotate(-6deg) scale(1.5); } }
+.coins { margin-top: 2px; font: 24px "Russo One"; text-shadow: 2px 2px 0 var(--ink); display: inline-flex; align-items: center; gap: 6px; }
+#pups { position: absolute; left: calc(var(--sal) + 12px); top: calc(var(--sat) + 74px); display: flex; flex-direction: column; gap: 8px; }
+.pu { display: flex; align-items: center; gap: 8px; }
+.pu img { width: 38px; height: 38px; filter: drop-shadow(0 0 8px rgba(255,255,255,.4)); }
+.pu-bar { width: 90px; height: 9px; border-radius: 5px; background: rgba(20,10,38,.7); border: 2px solid var(--ink); overflow: hidden; }
+.pu-bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--yellow), var(--pink)); transform-origin: left; }
+#combo { position: absolute; left: 50%; top: calc(var(--sat) + 90px); transform: translateX(-50%) rotate(-4deg); font: clamp(22px, 5vw, 32px) "Russo One"; color: var(--yellow); -webkit-text-stroke: 2px var(--ink); text-shadow: 3px 3px 0 var(--pink), 0 0 20px rgba(255,210,63,.7); }
+#combo.pop { animation: comboPop .25s; }
+@keyframes comboPop { 0% { transform: translateX(-50%) rotate(-4deg) scale(1.5); } }
+#btnBoard { position: absolute; left: calc(var(--sal) + 16px); bottom: calc(var(--sab) + 18px); width: 74px; height: 74px; border-radius: 50%; border: 3px solid var(--ink);
+  background: radial-gradient(circle at 40% 30%, #6fe9ff, #1f8fe0); box-shadow: 0 5px 0 var(--ink), 0 0 22px rgba(25,240,224,.6); color: #fff; font: 15px "Russo One"; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; }
+#btnBoard .ico-board { background: #fff; box-shadow: none; }
+#btnBoard.empty { filter: grayscale(1) brightness(.6); }
+#hint { position: absolute; left: 50%; bottom: 24%; transform: translateX(-50%); text-align: center; font: 16px "Russo One"; letter-spacing: .08em; text-transform: uppercase; text-shadow: 0 2px 8px #000; animation: blink 1.2s infinite; }
+#hint small { display: block; margin-top: 6px; font: 600 12px Rubik; opacity: .85; }
+@keyframes blink { 50% { opacity: .45; } }
+
+/* ---------------------------------------------------------------- panels */
+.panel { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: calc(var(--sat) + 12px) 12px calc(var(--sab) + 12px); background: rgba(20,10,38,.62); backdrop-filter: blur(3px); }
+.card { position: relative; width: min(420px, 94vw); max-height: 94vh; overflow: auto; display: flex; flex-direction: column; align-items: stretch; gap: 12px; padding: 22px 20px;
+  border: 4px solid var(--ink); border-radius: 22px; background: linear-gradient(160deg, #3a1d6e, var(--ink2) 60%, #1a0f38); box-shadow: 8px 8px 0 var(--ink), 0 0 0 2px rgba(255,255,255,.08) inset, 0 20px 60px rgba(0,0,0,.6); animation: cardIn .3s cubic-bezier(.2,1.4,.4,1); }
+.card.wide { width: min(560px, 96vw); }
+.card::before { content: ''; position: absolute; inset: 0; border-radius: 18px; pointer-events: none; background:
+  radial-gradient(circle at 92% 8%, rgba(255,46,136,.35), transparent 30%), radial-gradient(circle at 6% 96%, rgba(25,240,224,.25), transparent 30%); }
+@keyframes cardIn { from { transform: scale(.85) rotate(-2deg); opacity: 0; } }
+.card h2 { margin: 0; text-align: center; font: clamp(30px, 7vw, 42px) "Russo One"; color: var(--yellow); -webkit-text-stroke: 2px var(--ink); text-shadow: 4px 4px 0 var(--pink); }
+.card h2.tilt { transform: rotate(-3deg); }
+.newbest { text-align: center; font: 20px "Russo One"; color: var(--cyan); text-shadow: 0 0 16px var(--cyan); animation: blink .8s infinite; }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.stats div { padding: 10px 6px; text-align: center; border-radius: 14px; background: rgba(0,0,0,.25); border: 2px solid rgba(255,255,255,.08); }
+.stats small { display: block; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; opacity: .7; }
+.stats b { font: 24px "Russo One"; }
+.rank { margin: 0; text-align: center; font-weight: 700; color: var(--yellow); }
+.name, .opt { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-weight: 700; padding: 10px 12px; border-radius: 12px; background: rgba(0,0,0,.22); }
+.name input, .opt input:not([type=checkbox]), .opt select { min-width: 0; flex: 1; max-width: 60%; font: 600 15px Rubik; color: #fff; background: rgba(255,255,255,.08); border: 2px solid rgba(255,255,255,.18); border-radius: 10px; padding: 8px 10px; user-select: text; -webkit-user-select: text; }
+.opt select option { color: #000; }
+.opt input[type=checkbox] { display: none; }
+.sw { width: 52px; height: 30px; border-radius: 15px; background: rgba(255,255,255,.15); position: relative; border: 2px solid var(--ink); transition: background .15s; }
+.sw::after { content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: transform .15s; }
+.opt input:checked + .sw { background: var(--green); }
+.opt input:checked + .sw::after { transform: translateX(22px); }
+.table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.table th { font: 11px Rubik; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; opacity: .6; padding: 6px; text-align: left; }
+.table td { padding: 7px 6px; border-top: 1px solid rgba(255,255,255,.07); font-variant-numeric: tabular-nums; }
+.table td:first-child { font-family: "Russo One"; color: var(--yellow); width: 30px; }
+.table tr.me td { background: rgba(255,46,136,.25); }
+.table td.empty { text-align: center; opacity: .7; padding: 18px; }
+.tabs { display: flex; gap: 6px; }
+.tabs button { flex: 1; padding: 10px 6px; font: 13px "Russo One"; letter-spacing: .06em; text-transform: uppercase; color: #fff; background: rgba(255,255,255,.08); border: 2px solid var(--ink); border-radius: 12px; }
+.tabs button.on { background: var(--pink); box-shadow: 0 0 14px rgba(255,46,136,.6); }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+.item { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px; border-radius: 16px; background: rgba(0,0,0,.25); border: 2px solid rgba(255,255,255,.08); text-align: center; }
+.item.sel { border-color: var(--cyan); box-shadow: 0 0 16px rgba(25,240,224,.4); }
+.item canvas { width: 140px; height: 110px; }
+.item b { font: 16px "Russo One"; }
+.item small { opacity: .75; font-size: 12px; }
+
+/* ---------------------------------------------------------------- toasts & flash */
+#toasts { position: absolute; left: 0; right: 0; top: 30%; display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none !important; }
+.toast { font: clamp(22px, 5.6vw, 36px) "Russo One"; color: var(--cyan); -webkit-text-stroke: 2px var(--ink); text-shadow: 3px 3px 0 var(--violet), 0 0 24px rgba(25,240,224,.7); animation: toast 1.2s ease-out forwards; white-space: nowrap; }
+.toast.warn { color: var(--yellow); text-shadow: 3px 3px 0 var(--pink), 0 0 24px rgba(255,46,136,.7); }
+@keyframes toast { 0% { transform: scale(.3) rotate(-8deg); opacity: 0; } 18% { transform: scale(1.15) rotate(-3deg); opacity: 1; } 75% { opacity: 1; } 100% { transform: translateY(-50px) rotate(-3deg); opacity: 0; } }
+#flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none !important; }
+#flash.on { animation: flash .45s ease-out; }
+@keyframes flash { 0% { opacity: .85; } 100% { opacity: 0; } }
+@media (max-height: 460px) { .logo span { font-size: 48px; } .btn.big { padding: 14px 40px; font-size: 22px; } .menu-bottom { gap: 8px; } .card { padding: 14px; gap: 8px; } }
