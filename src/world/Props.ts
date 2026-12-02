@@ -1,107 +1,127 @@
 import * as pc from 'playcanvas';
-import { LEVELS, type LevelId } from '../level/LevelData';
+import { LEVELS, ROOMS, WALL_EXT, WALL_INT, type LevelId } from '../level/LevelData';
 import type { Physics } from '../physics/Physics';
 import type { BoxCollider } from '../level/ArchitectureBuilder';
 
 /** CC0 furniture from Poly Haven (see CREDITS.md). Positions follow docs/LEVEL_DESIGN.md rooms. */
-export interface Placement { model: string; level: LevelId; x: number; z: number; rot: number; fit?: number; id?: string; noCollide?: boolean; movable?: boolean; y?: number; on?: string; }
+/**
+ * Furniture layout. Models are CC0 (Poly Haven, see CREDITS.md) at real-world scale unless `fit` is given.
+ * `wall` + `at`: the piece stands with its back flush against that wall of `room`, facing into the room
+ * (model front = +Z), centred at `at` along the wall. Otherwise `x`/`z` place it freely.
+ */
+export interface Placement {
+    model: string; room: string;
+    wall?: 'N' | 'S' | 'E' | 'W'; at?: number;
+    x?: number; z?: number; rot?: number; turn?: number;
+    fit?: number; id?: string; noCollide?: boolean; movable?: boolean; y?: number; on?: string;
+}
+
+const W = (model: string, room: string, wall: 'N' | 'S' | 'E' | 'W', at: number, o: Partial<Placement> = {}): Placement => ({ model, room, wall, at, ...o });
+const F = (model: string, room: string, x: number, z: number, rot: number, o: Partial<Placement> = {}): Placement => ({ model, room, x, z, rot, ...o });
 
 export const PLACEMENTS: Placement[] = [
-    // F10 tenant room (player start)
-    { model: 'GothicBed_01', level: 'F', x: 9.85, z: 12.05, rot: -90, fit: 2.05 },
-    { model: 'ClassicNightstand_01', level: 'F', x: 10.65, z: 10.85, rot: 180, fit: 0.5, id: 'nightstand_tenant' },
-    { model: 'GothicCabinet_01', level: 'F', x: 7.38, z: 12.2, rot: 90, fit: 1.1, id: 'wardrobe_tenant', movable: true },
-    { model: 'vintage_suitcase', level: 'F', x: 8.3, z: 12.55, rot: 15, fit: 0.65, noCollide: true },
-    { model: 'fancy_picture_frame_01', level: 'F', x: 10.88, z: 12.0, rot: -90, fit: 0.5, y: 1.35, noCollide: true },
-    // F11 guest room (resident 6) - his things are still here
-    { model: 'GothicBed_01', level: 'F', x: 16.9, z: 11.95, rot: -90, fit: 2.05 },
-    { model: 'ClassicNightstand_01', level: 'F', x: 15.5, z: 12.6, rot: 180, fit: 0.5 },
-    { model: 'GothicCabinet_01', level: 'F', x: 11.45, z: 11.75, rot: 90, fit: 1.1, id: 'wardrobe_guest' },
-    { model: 'vintage_suitcase', level: 'F', x: 13.4, z: 12.5, rot: -20, fit: 0.65 },
-    { model: 'WoodenChair_01', level: 'F', x: 14.2, z: 11.1, rot: 200, fit: 0.5 },
+    // F10 tenant room: narrow single bed, nightstand with lamp, wardrobe hiding the loose panel, the tenant's suitcase
+    W('GothicCabinet_01', 'F10', 'W', 12.2, { fit: 1.1, id: 'wardrobe_tenant', movable: true }),
+    W('old_bed_frame', 'F10', 'E', 11.95, { fit: 1.85 }),
+    W('ClassicNightstand_01', 'F10', 'E', 11.08, { id: 'nightstand_tenant' }),
+    F('vintage_suitcase', 'F10', 8.65, 12.3, 20, { fit: 0.7, noCollide: true }),
+    W('fancy_picture_frame_01', 'F10', 'E', 11.95, { y: 1.5, fit: 0.5, noCollide: true }),
+    // F11 guest room: resident 6 left in a hurry
+    W('GothicBed_01', 'F11', 'E', 11.75),
+    W('ClassicNightstand_01', 'F11', 'N', 17.45, { id: 'nightstand_guest' }),
+    W('GothicCabinet_01', 'F11', 'W', 11.75, { fit: 1.35, id: 'wardrobe_guest' }),
+    F('vintage_suitcase', 'F11', 12.9, 12.25, -15, { fit: 0.7 }),
+    F('dining_chair_02', 'F11', 13.7, 11.2, 160),
     // F3 master bedroom
-    { model: 'GothicBed_01', level: 'F', x: 14.4, z: 1.35, rot: 180, fit: 2.05 },
-    { model: 'ClassicNightstand_01', level: 'F', x: 13.05, z: 0.55, rot: 180, fit: 0.5 },
-    { model: 'ClassicNightstand_01', level: 'F', x: 15.75, z: 0.55, rot: 180, fit: 0.5, id: 'nightstand_master' },
-    { model: 'ArmChair_01', level: 'F', x: 17.2, z: 5.0, rot: -135, fit: 0.85 },
-    { model: 'GothicCabinet_01', level: 'F', x: 11.0, z: 4.6, rot: 90, fit: 1.1, id: 'wardrobe_master' },
-    { model: 'vintage_cabinet_01', level: 'F', x: 17.55, z: 1.6, rot: -90, fit: 0.9, id: 'dresser_master' },
-    { model: 'mantel_clock_01', level: 'F', x: 17.55, z: 1.6, rot: -90, fit: 0.3, on: 'dresser_master', noCollide: true },
-    { model: 'ornate_mirror_01', level: 'F', x: 12.4, z: 5.86, rot: 180, fit: 0.7, y: 1.1, noCollide: true },
-    // F2 nursery (Ida) - kept as if she still lives here
-    { model: 'old_bed_frame', level: 'F', x: 1.3, z: 1.4, rot: 0, fit: 1.7 },
-    { model: 'Rockingchair_01', level: 'F', x: 5.6, z: 3.7, rot: -135, fit: 0.75 },
-    { model: 'wooden_bookshelf_worn', level: 'F', x: 0.35, z: 3.9, rot: 90, fit: 0.9 },
-    { model: 'rubber_duck_toy', level: 'F', x: 3.6, z: 3.2, rot: 40, fit: 0.12, noCollide: true },
-    { model: 'cardboard_box_01', level: 'F', x: 6.4, z: 0.6, rot: 10, fit: 0.5 },
-    // F7 archive
-    { model: 'drawer_cabinet', level: 'F', x: 0.4, z: 5.9, rot: 90, fit: 0.6 },
-    { model: 'drawer_cabinet', level: 'F', x: 0.4, z: 8.1, rot: 90, fit: 0.6 },
-    { model: 'wooden_bookshelf_worn', level: 'F', x: 2.6, z: 5.3, rot: 0, fit: 1.0 },
-    { model: 'cardboard_box_01', level: 'F', x: 4.4, z: 8.4, rot: 30, fit: 0.5 },
-    // F9 box room - six suitcases of six residents
-    { model: 'vintage_suitcase', level: 'F', x: 0.6, z: 11.0, rot: 80, fit: 0.65 },
-    { model: 'vintage_suitcase', level: 'F', x: 0.6, z: 12.3, rot: 95, fit: 0.65 },
-    { model: 'vintage_suitcase', level: 'F', x: 1.5, z: 12.6, rot: 5, fit: 0.65 },
-    { model: 'wooden_crate_01', level: 'F', x: 5.5, z: 10.95, rot: 0, fit: 0.6 },
-    { model: 'cardboard_box_01', level: 'F', x: 4.6, z: 12.6, rot: 20, fit: 0.5 },
-    { model: 'cardboard_box_01', level: 'F', x: 5.3, z: 12.55, rot: -15, fit: 0.45 },
+    W('GothicBed_01', 'F3', 'N', 16.4),
+    W('ClassicNightstand_01', 'F3', 'N', 17.5, { id: 'nightstand_master' }),
+    W('ClassicNightstand_01', 'F3', 'N', 15.3),
+    W('GothicCabinet_01', 'F3', 'W', 4.6, { fit: 1.35, id: 'wardrobe_master' }),
+    W('vintage_cabinet_01', 'F3', 'E', 4.85, { fit: 1.2, id: 'dresser_master' }),
+    F('mantel_clock_01', 'F3', 0, 0, -90, { on: 'dresser_master', noCollide: true }),
+    W('ornate_mirror_01', 'F3', 'S', 13.4, { y: 1.15, noCollide: true }),
+    F('ArmChair_01', 'F3', 12.7, 0.9, 150),
+    // F2 nursery: kept as if Ida still lives here
+    W('old_bed_frame', 'F2', 'N', 1.3, { fit: 1.7 }),
+    W('wooden_bookshelf_worn', 'F2', 'S', 1.2, { fit: 1.0 }),
+    F('Rockingchair_01', 'F2', 5.3, 3.5, -130),
+    F('rubber_duck_toy', 'F2', 2.25, 2.4, 40, { fit: 0.12, noCollide: true }),
+    // F7 archive: filing cabinets of the residents
+    W('drawer_cabinet', 'F7', 'N', 0.75, { fit: 0.85 }),
+    W('drawer_cabinet', 'F7', 'N', 1.65, { fit: 0.85 }),
+    W('drawer_cabinet', 'F7', 'N', 2.55, { fit: 0.85 }),
+    W('wooden_bookshelf_worn', 'F7', 'E', 7.0, { fit: 1.2 }),
+    F('cardboard_box_01', 'F7', 3.9, 8.25, 15),
+    // F9 box room: six suitcases of six residents
+    W('vintage_suitcase', 'F9', 'S', 0.95, { fit: 0.7 }),
+    W('vintage_suitcase', 'F9', 'S', 1.8, { fit: 0.7 }),
+    W('vintage_suitcase', 'F9', 'S', 2.65, { fit: 0.7 }),
+    W('vintage_suitcase', 'F9', 'W', 11.0, { fit: 0.7 }),
+    W('wooden_crate_01', 'F9', 'N', 5.6),
+    W('cardboard_box_01', 'F9', 'S', 4.6),
+    W('cardboard_box_01', 'F9', 'S', 5.3),
     // F5 linen closet / F6 corridor
-    { model: 'steel_frame_shelves_01', level: 'F', x: 5.35, z: 7.0, rot: 90, fit: 0.9 },
-    { model: 'side_table_01', level: 'F', x: 13.6, z: 10.25, rot: 0, fit: 0.5 },
-    { model: 'fancy_picture_frame_01', level: 'F', x: 6.0, z: 9.1, rot: 0, fit: 0.45, y: 1.45, noCollide: true },
+    W('steel_frame_shelves_01', 'F5', 'W', 7.0, { fit: 1.0 }),
+    W('side_table_01', 'F6', 'N', 13.7),
+    W('fancy_picture_frame_01', 'F6', 'N', 5.0, { y: 1.5, fit: 0.45, noCollide: true }),
     // G2 hall
-    { model: 'vintage_grandfather_clock_01', level: 'G', x: 7.32, z: 0.55, rot: 90, fit: 0.55 },
-    { model: 'painted_wooden_cabinet', level: 'G', x: 7.3, z: 4.3, rot: 90, fit: 0.9 },
-    { model: 'side_table_01', level: 'G', x: 7.3, z: 8.5, rot: 90, fit: 0.5, id: 'table_hall' },
-    { model: 'vintage_oil_lamp', level: 'G', x: 7.3, z: 8.5, rot: 0, fit: 0.18, on: 'table_hall', noCollide: true },
-    // G8 living room (Orrin's territory)
-    { model: 'side_table_01', level: 'G', x: 10.95, z: 7.0, rot: 90, fit: 0.6, id: 'tv_table' },
-    { model: 'Television_01', level: 'G', x: 10.95, z: 7.0, rot: 90, fit: 0.6, on: 'tv_table', noCollide: true },
-    { model: 'Sofa_01', level: 'G', x: 15.6, z: 7.3, rot: -90, fit: 2.0 },
-    { model: 'CoffeeTable_01', level: 'G', x: 13.5, z: 7.3, rot: 90, fit: 1.0 },
-    { model: 'ArmChair_01', level: 'G', x: 13.4, z: 11.5, rot: 160, fit: 0.85 },
-    { model: 'side_table_01', level: 'G', x: 14.5, z: 12.4, rot: 0, fit: 0.5, id: 'radio_table' },
-    { model: 'vintage_radio_transceiver', level: 'G', x: 14.5, z: 12.4, rot: 180, fit: 0.45, on: 'radio_table', noCollide: true },
-    { model: 'Rockingchair_01', level: 'G', x: 11.5, z: 12.2, rot: 135, fit: 0.75 },
-    { model: 'fancy_picture_frame_01', level: 'G', x: 17.86, z: 11.5, rot: -90, fit: 0.6, y: 1.5, noCollide: true },
-    // G7 dining room - a table laid for three, one chair is a child's
-    { model: 'dining_table', level: 'G', x: 14.25, z: 2.5, rot: 0, fit: 1.8 },
-    { model: 'dining_chair_02', level: 'G', x: 13.0, z: 2.5, rot: 90, fit: 0.5 },
-    { model: 'dining_chair_02', level: 'G', x: 15.5, z: 2.5, rot: -90, fit: 0.5 },
-    { model: 'WoodenChair_01', level: 'G', x: 14.25, z: 3.55, rot: 180, fit: 0.42 },
-    { model: 'vintage_cabinet_01', level: 'G', x: 17.55, z: 2.5, rot: -90, fit: 1.1, id: 'sideboard' },
-    { model: 'mantel_clock_01', level: 'G', x: 17.55, z: 2.5, rot: -90, fit: 0.3, on: 'sideboard', noCollide: true },
+    W('vintage_grandfather_clock_01', 'G2', 'N', 7.65),
+    W('painted_wooden_cabinet', 'G2', 'W', 4.3),
+    W('side_table_01', 'G2', 'W', 8.3, { id: 'table_hall' }),
+    F('vintage_oil_lamp', 'G2', 0, 0, 0, { on: 'table_hall', fit: 0.14, noCollide: true }),
+    // G8 living room (Orrin's territory): TV corner, sofa facing it, his armchair and radio
+    W('side_table_01', 'G8', 'W', 7.3, { id: 'tv_table' }),
+    F('Television_01', 'G8', 0, 0, 90, { on: 'tv_table', noCollide: true }),
+    F('Sofa_01', 'G8', 15.0, 7.3, -90),
+    F('CoffeeTable_01', 'G8', 13.3, 7.3, 0),
+    F('ArmChair_01', 'G8', 16.3, 11.35, -140),
+    W('side_table_01', 'G8', 'E', 10.4, { id: 'radio_table' }),
+    F('vintage_radio_transceiver', 'G8', 0, 0, -90, { on: 'radio_table', fit: 0.45, noCollide: true }),
+    F('Rockingchair_01', 'G8', 11.65, 12.15, 135),
+    W('fancy_picture_frame_01', 'G8', 'W', 12.0, { y: 1.5, fit: 0.6, noCollide: true }),
+    // G7 dining room: table laid for three, the third chair is a child's
+    F('dining_table', 'G7', 14.25, 2.3, 0),
+    F('dining_chair_02', 'G7', 12.75, 2.3, 90),
+    F('dining_chair_02', 'G7', 15.75, 2.3, -90),
+    F('dining_chair_02', 'G7', 14.25, 3.35, 180, { fit: 0.42 }),
+    W('vintage_cabinet_01', 'G7', 'E', 2.3, { fit: 1.4, id: 'sideboard' }),
+    F('mantel_clock_01', 'G7', 0, 0, -90, { on: 'sideboard', noCollide: true }),
     // G3 kitchen
-    { model: 'WoodenTable_01', level: 'G', x: 3.6, z: 3.0, rot: 90, fit: 1.3 },
-    { model: 'WoodenChair_01', level: 'G', x: 3.6, z: 3.95, rot: 180, fit: 0.5 },
-    { model: 'WoodenChair_01', level: 'G', x: 2.7, z: 3.0, rot: 90, fit: 0.5 },
-    { model: 'electric_stove', level: 'G', x: 0.42, z: 1.2, rot: 90, fit: 0.75 },
-    { model: 'painted_wooden_cabinet', level: 'G', x: 5.6, z: 0.38, rot: 0, fit: 1.0 },
-    { model: 'wine_bottles_01', level: 'G', x: 1.2, z: 4.6, rot: 0, fit: 0.35 },
+    W('electric_stove', 'G3', 'W', 1.3),
+    W('painted_wooden_cabinet', 'G3', 'N', 5.6, { id: 'cupboard_kitchen' }),
+    F('wine_bottles_01', 'G3', 0, 0, 0, { on: 'cupboard_kitchen', noCollide: true }),
+    F('dining_table', 'G3', 3.6, 2.9, 0, { fit: 1.8, id: 'table_kitchen' }),
+    F('dining_chair_02', 'G3', 3.6, 3.85, 180),
+    F('dining_chair_02', 'G3', 2.3, 2.9, 90),
     // G4 pantry
-    { model: 'steel_frame_shelves_01', level: 'G', x: 0.4, z: 6.6, rot: 90, fit: 1.0 },
-    { model: 'wooden_crate_01', level: 'G', x: 1.9, z: 7.5, rot: 10, fit: 0.5 },
+    W('steel_frame_shelves_01', 'G4', 'E', 6.8, { fit: 1.0 }),
+    W('wooden_crate_01', 'G4', 'W', 7.45),
     // G6 study (listening room)
-    { model: 'WoodenTable_01', level: 'G', x: 3.5, z: 12.2, rot: 0, fit: 1.5, id: 'desk_study' },
-    { model: 'WoodenChair_01', level: 'G', x: 3.5, z: 11.3, rot: 0, fit: 0.5 },
-    { model: 'cassette_player', level: 'G', x: 3.1, z: 12.3, rot: 180, fit: 0.4, on: 'desk_study', noCollide: true },
-    { model: 'desk_lamp_arm_01', level: 'G', x: 4.0, z: 12.45, rot: 200, fit: 0.35, on: 'desk_study', noCollide: true },
-    { model: 'ArmChair_01', level: 'G', x: 0.9, z: 8.9, rot: 135, fit: 0.85 },
-    { model: 'wooden_bookshelf_worn', level: 'G', x: 0.35, z: 11.4, rot: 90, fit: 1.0 },
-    { model: 'GothicCabinet_01', level: 'G', x: 6.6, z: 11.9, rot: -90, fit: 1.1, id: 'wardrobe_study' },
+    F('dining_table', 'G6', 3.5, 12.25, 0, { fit: 1.7, id: 'desk_study' }),
+    F('dining_chair_02', 'G6', 3.5, 11.3, 0),
+    F('cassette_player', 'G6', 0, 0, 180, { on: 'desk_study', noCollide: true }),
+    F('desk_lamp_arm_01', 'G6', 0, 0, 200, { on: 'desk_study', fit: 0.4, noCollide: true }),
+    F('ArmChair_01', 'G6', 1.0, 8.95, 135),
+    W('wooden_bookshelf_worn', 'G6', 'W', 12.15, { fit: 1.2 }),
+    W('GothicCabinet_01', 'G6', 'E', 12.0, { fit: 1.35, id: 'wardrobe_study' }),
     // Basement
-    { model: 'steel_frame_shelves_01', level: 'B', x: 3.4, z: 1.6, rot: 90, fit: 1.0, id: 'shelf_cellar' },
-    { model: 'steel_frame_shelves_01', level: 'B', x: 3.4, z: 4.2, rot: 90, fit: 1.0 },
-    { model: 'wine_bottles_01', level: 'B', x: 5.8, z: 0.5, rot: 0, fit: 0.35 },
-    { model: 'wooden_crate_01', level: 'B', x: 6.3, z: 5.4, rot: 25, fit: 0.6 },
-    { model: 'power_box_01', level: 'B', x: 9.75, z: 0.12, rot: 0, fit: 0.45, y: 1.1, id: 'fusebox', noCollide: true },
-    { model: 'metal_tool_chest', level: 'B', x: 10.55, z: 2.4, rot: -90, fit: 0.65 },
-    { model: 'barrel_stove', level: 'B', x: 13.0, z: 1.6, rot: 0, fit: 1.1 },
-    { model: 'wooden_crate_01', level: 'B', x: 14.3, z: 11.3, rot: 0, fit: 0.6 },
-    { model: 'WoodenChair_01', level: 'B', x: 5.0, z: 9.0, rot: 0, fit: 0.5 },
-    { model: 'caged_hanging_light', level: 'B', x: 5.0, z: 9.0, rot: 0, fit: 0.25, y: 1.85, noCollide: true }
+    W('steel_frame_shelves_01', 'B3', 'W', 1.6, { fit: 1.0 }),
+    W('steel_frame_shelves_01', 'B3', 'W', 4.2, { fit: 1.0 }),
+    W('wooden_crate_01', 'B3', 'S', 6.1, { id: 'crate_cellar' }),
+    F('wine_bottles_01', 'B3', 0, 0, 0, { on: 'crate_cellar', noCollide: true }),
+    W('power_box_01', 'B4', 'N', 9.75, { y: 1.2, fit: 0.45, id: 'fusebox', noCollide: true }),
+    W('metal_tool_chest', 'B4', 'N', 10.55),
+    F('barrel_stove', 'B5', 13.0, 1.6, 0, { fit: 0.9 }),
+    W('wooden_crate_01', 'B6', 'S', 14.3),
+    F('dining_chair_02', 'B7', 5.0, 9.0, 0),
+    F('caged_hanging_light', 'B7', 5.0, 9.0, 0, { y: 1.8, fit: 0.25, noCollide: true })
 ];
+
+/** Offsets of items/lamps placed on top of a prop: where on the top surface (centre-relative, metres). */
+export const TOP_OFFSETS: Record<string, [number, number]> = {
+    cassette_player: [-0.35, 0.1], desk_lamp_arm_01: [0.55, 0.25], wine_bottles_01: [0.2, 0], Television_01: [0, 0],
+    vintage_radio_transceiver: [0, 0], mantel_clock_01: [0, 0], vintage_oil_lamp: [0, 0]
+};
 
 export class PropSystem {
     readonly colliders: BoxCollider[] = [];
@@ -124,20 +144,38 @@ export class PropSystem {
         for (const p of PLACEMENTS) {
             const a = assets.get(p.model);
             if (!a) continue;
+            const room = ROOMS.find(r => r.id === p.room);
+            if (!room) { console.warn('placement: unknown room', p.room); continue; }
             const e = (a.resource as any).instantiateRenderEntity() as pc.Entity;
             const holder = new pc.Entity(p.id ?? p.model);
             holder.addChild(e);
             this.app.root.addChild(holder);
-            // measure local AABB and fit/ground it
             const aabb = this.aabbOf(e);
             const size = Math.max(aabb.halfExtents.x, aabb.halfExtents.z) * 2;
-            const s = p.fit ? p.fit / size : 1;
+            const s = p.fit && !new URLSearchParams(location.search).has('native') ? p.fit / size : 1;
             e.setLocalScale(s, s, s);
             e.setLocalPosition(-aabb.center.x * s, -(aabb.center.y - aabb.halfExtents.y) * s, -aabb.center.z * s);
+            const facing: Record<string, number> = { N: 0, S: 180, W: 90, E: -90 };
+            const rot = (p.wall ? facing[p.wall] : (p.rot ?? 0)) + (p.turn ?? 0);
+            holder.setEulerAngles(0, rot, 0);
+            const floorY = LEVELS[room.level].y;
             const onTop = p.on ? this.entities.get(p.on) : undefined;
-            holder.setPosition(p.x, onTop ? onTop.center.y + onTop.half.y : LEVELS[p.level].y + (p.y ?? 0), p.z);
-            this.byLevel[p.level].push(holder);
-            holder.setEulerAngles(0, p.rot, 0);
+            let x = p.x ?? 0, z = p.z ?? 0;
+            let y = onTop ? onTop.center.y + onTop.half.y : floorY + (p.y ?? 0);
+            if (onTop) { const off = TOP_OFFSETS[p.model] ?? [0, 0]; x = onTop.center.x + off[0]; z = onTop.center.z + off[1]; }
+            else if (p.wall) {
+                holder.setPosition(0, y, 0);
+                const box = this.aabbOf(holder);
+                const hx = box.halfExtents.x, hz = box.halfExtents.z;
+                const T = (axis: 'h' | 'v', at: number) => { const f = LEVELS[room.level].footprint; const ext = axis === 'h' ? (at === f.z0 || at === f.z1) : (at === f.x0 || at === f.x1); return (ext ? WALL_EXT : WALL_INT) / 2 + 0.012; };
+                if (p.wall === 'N') { x = p.at!; z = room.z0 + T('h', room.z0) + hz; }
+                if (p.wall === 'S') { x = p.at!; z = room.z1 - T('h', room.z1) - hz; }
+                if (p.wall === 'W') { z = p.at!; x = room.x0 + T('v', room.x0) + hx; }
+                if (p.wall === 'E') { z = p.at!; x = room.x1 - T('v', room.x1) - hx; }
+                x -= box.center.x; z -= box.center.z;
+            }
+            holder.setPosition(x, y, z);
+            this.byLevel[room.level].push(holder);
             const w = this.aabbOf(holder);
             for (const r of holder.findComponents('render') as pc.RenderComponent[]) { r.castShadows = true; r.receiveShadows = true; }
             const half = w.halfExtents.clone(), center = w.center.clone();

@@ -7,7 +7,7 @@ import type { Physics } from '../physics/Physics';
 import type { Hud } from '../ui/Hud';
 import { bus } from '../core/EventBus';
 
-interface ItemDef { id: string; name: string; level: LevelId; x: number; y: number; z: number; kind: 'key' | 'note'; title?: string; text?: string; on?: string; }
+interface ItemDef { id: string; name: string; level: LevelId; x: number; y: number; z: number; kind: 'key' | 'note'; title?: string; text?: string; on?: string; ox?: number; oz?: number; }
 
 /** Notes are original writing (docs/GAME_DESIGN.md, section 2). */
 const ITEMS: ItemDef[] = [
@@ -15,17 +15,17 @@ const ITEMS: ItemDef[] = [
         text: '1. После десяти вечера в доме тишина.\n2. Не ходить по второму коридору без необходимости. Половицы старые.\n3. Подвал, кабинет и детская закрыты для жильцов.\n4. Если ночью услышите, что я хожу по дому, оставайтесь в комнате. Я просто проверяю окна.\n5. Дверь вашей комнаты я запираю сам. Так спокойнее нам обоим.\n\nХ. Оррин' },
     { id: 'note_diary6', name: 'Дневник жильца №6', level: 'F', x: 2.6, y: 0.01, z: 12.1, kind: 'note', title: 'Страница из дневника',
         text: '...третью ночь он стоит у моей двери и слушает. Не стучит. Просто дышит, а в коробке на груди гудит лампа.\n\nЗа шкафом в моей комнате отходит задняя стенка, я нашёл щель в чулан. Если он снова запрёт дверь, уйду через неё.\n\nВходная дверь заперта на три замка. Один навесной, ключ он носит с собой или держит у кровати. Второй кодовый, работает от электричества. Свет в подвале он выключил. Третий...\n\nОн говорит, что у меня красивый голос.' },
-    { id: 'note_study', name: 'Записка из кабинета', level: 'G', x: 3.0, y: 0.8, z: 12.35, kind: 'note', title: 'Рабочий журнал, лист 41',
+    { id: 'note_study', name: 'Записка из кабинета', level: 'G', x: 0, y: 0, z: 0, kind: 'note', on: 'desk_study', ox: 0.1, oz: -0.15, title: 'Рабочий журнал, лист 41',
         text: 'Запись шестая не годится. Слишком низкий тембр, Ида так не говорила.\n\nНужен новый жилец. Объявление то же: «Сдаётся комната. Тихий дом. Недорого.»\n\nКод на двери поменять на дату заезда седьмого. Её я не забуду.' },
-    { id: 'note_receipt', name: 'Квитанция', level: 'F', x: 10.62, y: 0, z: 10.9, kind: 'note', on: 'nightstand_tenant', title: 'Квитанция об оплате',
+    { id: 'note_receipt', name: 'Квитанция', level: 'F', x: 0, y: 0, z: 0, kind: 'note', on: 'nightstand_tenant', oz: 0.17, title: 'Квитанция об оплате',
         text: 'Дом №9, Рябиновый спуск.\nКомната на втором этаже, с мебелью.\n\nЖилец №7.\nДата заезда: {DATE}.\nОплачено за месяц вперёд.\n\nПодпись хозяина: Х. Оррин' },
     { id: 'note_tape', name: 'Записка у щитка', level: 'B', x: 10.2, y: 0.01, z: 1.2, kind: 'note', title: 'Записка у щитка',
         text: 'Второй предохранитель держу в погребе, на стеллаже. Без него наверху не работает дверная панель и магнитофон в кабинете.\nСвет в подвале не включать без нужды. Она не любила яркий свет.' },
-    { id: 'fuse', name: 'Предохранитель', level: 'B', x: 3.4, y: 0, z: 1.6, kind: 'key', on: 'shelf_cellar' },
-    { id: 'key_basement', name: 'Ключ от подвала', level: 'G', x: 3.75, y: 0.79, z: 2.8, kind: 'key' },
-    { id: 'key_study', name: 'Ключ от кабинета', level: 'F', x: 15.5, y: 0.6, z: 12.6, kind: 'key' },
-    { id: 'key_nursery', name: 'Ключ от детской', level: 'G', x: 3.9, y: 0.8, z: 12.1, kind: 'key' },
-    { id: 'key_brass', name: 'Латунный ключ', level: 'F', x: 15.75, y: 0.6, z: 0.55, kind: 'key' }
+    { id: 'fuse', name: 'Предохранитель', level: 'B', x: 0, y: 0, z: 0, kind: 'key', on: 'crate_cellar', ox: -0.18 },
+    { id: 'key_basement', name: 'Ключ от подвала', level: 'G', x: 0, y: 0, z: 0, kind: 'key', on: 'table_kitchen', ox: 0.35, oz: -0.1 },
+    { id: 'key_study', name: 'Ключ от кабинета', level: 'F', x: 0, y: 0, z: 0, kind: 'key', on: 'nightstand_guest', ox: 0.1 },
+    { id: 'key_nursery', name: 'Ключ от детской', level: 'G', x: 0, y: 0, z: 0, kind: 'key', on: 'desk_study', ox: -0.65, oz: -0.2 },
+    { id: 'key_brass', name: 'Латунный ключ', level: 'F', x: 0, y: 0, z: 0, kind: 'key', on: 'nightstand_master', ox: 0.17 }
 ];
 
 const DOOR_KEYS: Record<string, string> = { door_basement: 'key_basement', door_study: 'key_study', door_nursery: 'key_nursery' };
@@ -75,7 +75,7 @@ export class Story {
             const e = new pc.Entity(it.id);
             const host = it.on ? this.props.entities.get(it.on) : undefined;
             const y = host ? host.center.y + host.half.y + 0.005 : LEVELS[it.level].y + it.y;
-            if (host) { it.x = host.center.x + (it.kind === 'note' ? -0.05 : 0.05); it.z = host.center.z; }
+            if (host) { it.x = host.center.x + (it.ox ?? 0); it.z = host.center.z + (it.oz ?? 0); }
             e.setPosition(it.x, y, it.z);
             if (it.id === 'fuse') {
                 const fm = new pc.StandardMaterial(); fm.diffuse = new pc.Color(0.85, 0.82, 0.75); fm.gloss = 0.6; fm.update();

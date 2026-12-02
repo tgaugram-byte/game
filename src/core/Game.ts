@@ -15,6 +15,7 @@ import { InteractionSystem } from '../world/Interaction';
 import { PropSystem } from '../world/Props';
 import { AudioManager } from '../audio/AudioManager';
 import { Hud } from '../ui/Hud';
+import { MainMenu } from '../ui/MainMenu';
 import { Story } from '../game/Story';
 import { ROOMS, levelOfY, type LevelId } from '../level/LevelData';
 import { buildLamp, type LampKind } from '../world/Lamps';
@@ -47,6 +48,8 @@ export class Game {
     private levelEntities: Record<LevelId, pc.Entity[]> = { B: [], G: [], F: [] };
     private lampsByLevel: { level: LevelId; light: pc.Entity; fixture: pc.Entity; shadow: boolean; refresh: number; circuit2?: boolean }[] = [];
     private visibleLevel: LevelId | null = null;
+    menuMode = false;
+    private menuT = 0;
     private pendingLights: Parameters<Game['buildLights']>[0] = [];
     private flicker: { light: pc.LightComponent; base: number; bulb: pc.StandardMaterial; t: number }[] = [];
 
@@ -79,10 +82,14 @@ export class Game {
             loading.progress(1);
             this.app.start();
             (window as any).__game = this;
+            import('../level/LevelData').then(m => { (window as any).__level = m; });
             (window as any).__ready = true;
             let cont = Story.hasSave() && !new URLSearchParams(location.search).has('new');
             loading.hide();
-            const choice = await Hud.menu(this.ui, cont);
+            this.menuMode = true;
+            const menu = new MainMenu(this.ui, this.settings, cont, st => this.applySettings(st), () => { this.audio.start(); this.audio.setVolume(this.settings.volume ?? 0.9); }, () => this.audio.play('switch', undefined, 0.25));
+            const choice = await menu.open();
+            this.menuMode = false;
             if (choice === 'new') Story.clearSave();
             cont = choice === 'continue';
             this.audio.start();
@@ -144,6 +151,7 @@ export class Game {
         scene.fog.type = pc.FOG_EXP2;
         scene.fog.color = new pc.Color(0.01, 0.012, 0.018);
         scene.fog.density = 0.018;
+        if (new URLSearchParams(location.search).has('bright')) { scene.ambientLight = new pc.Color(0.55, 0.55, 0.55); scene.fog.density = 0; }
     }
 
     private buildWorld(lib: MaterialLibrary) {
@@ -257,6 +265,7 @@ export class Game {
         this.settings = s;
         saveSettings(s);
         this.input.lookSensitivity = s.sensitivity;
+        this.audio.setVolume(s.volume ?? 0.9);
         if (this.player) this.player.bobAmount = s.bob;
         if (qualityChanged) location.reload();
     }
@@ -271,6 +280,21 @@ export class Game {
 
     private update(rawDt: number) {
         this.input.sample();
+        if (this.menuMode) {
+            // slow cinematic drift through the hall behind the title menu
+            this.menuT += rawDt;
+            const k = (Math.sin(this.menuT * 0.07 - Math.PI / 2) + 1) / 2;
+            const x = 8.45 - k * 0.5, z = 10.5 - k * 2.6;
+            this.player.root.setPosition(x, 0, z);
+            this.player.root.setEulerAngles(0, -22 + Math.sin(this.menuT * 0.11) * 9, 0);
+            this.player.camera.setLocalPosition(0, 1.58 + Math.sin(this.menuT * 0.6) * 0.008, 0);
+            this.player.camera.setLocalEulerAngles(7 + Math.sin(this.menuT * 0.09) * 3, 0, Math.sin(this.menuT * 0.13) * 0.6);
+            this.player.flashlight.light!.enabled = false;
+            for (const f of this.flicker) { f.t += rawDt; const n = Math.sin(f.t * 13.1) * Math.sin(f.t * 7.3) * Math.sin(f.t * 2.1); const o = n > 0.55 ? 0.15 : 1 - Math.max(0, n) * 0.4; f.light.intensity = f.base * o; }
+            this.updateVisibility(rawDt);
+            this.input.endFrame();
+            return;
+        }
         if (this.input.pauseToggle) this.setPaused(!this.paused);
         if (this.paused) { this.input.endFrame(); return; }
         // fixed 60 Hz simulation step for physics/controller
@@ -343,8 +367,14 @@ export class Game {
     private onCaught() {
         if (this.story.ended) return;
         this.player.frozen = true;
-        this.audio.play('caught');
-        this.hud.fadeTo(1, 500);
+        this.player.unhide();
+        // he is suddenly right in front of you
+        const e = this.enemy!, pp = this.player.position;
+        e.lunge(pp);
+        this.player.faceTowards(e.pos.clone().add(new pc.Vec3(0, 1.62, 0)));
+        this.audio.play('caught', undefined, 1.4);
+        this.audio.play('chase_start');
+        setTimeout(() => this.hud.fadeTo(1, 350), 900);
         setTimeout(() => {
             this.story.night++;
             if (this.story.night > 5) { this.story.ending('bad'); return; }
@@ -356,7 +386,7 @@ export class Game {
             this.story.save(); this.story.updateObjective();
             this.hud.fadeTo(0, 1800);
             this.hud.toast(`Ночь ${this.story.night}. Вы снова в своей комнате. Он стал внимательнее.`, 4500);
-        }, 1600);
+        }, 1900);
     }
 
     /** Hide floors (geometry, furniture, lamps) the player cannot see from where they stand. */

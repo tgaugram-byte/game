@@ -10,13 +10,13 @@ export const QUALITY: Record<QualityLevel, { pixelRatio: number; anisotropy: num
     ultra: { pixelRatio: 1.0, anisotropy: 8, flashShadowRes: 2048, flashShadowType: pc.SHADOW_PCF5_32F, moonShadows: true, antialias: true }
 };
 
-export interface Settings { quality: QualityLevel; sensitivity: number; bob: number; renderer: 'webgl2' | 'webgpu'; debug: boolean; }
+export interface Settings { quality: QualityLevel; sensitivity: number; bob: number; volume: number; renderer: 'webgl2' | 'webgpu'; debug: boolean; }
 
 const KEY = 'tlr.settings.v1';
 export const isTouch = () => matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
 
 export function loadSettings(): Settings {
-    const def: Settings = { quality: isTouch() ? 'medium' : 'high', sensitivity: 1, bob: 1, renderer: 'webgl2', debug: false };
+    const def: Settings = { quality: isTouch() ? 'medium' : 'high', sensitivity: 1, bob: 1, volume: 0.9, renderer: 'webgl2', debug: false };
     try {
         const s = JSON.parse(localStorage.getItem(KEY) ?? '{}');
         const url = new URLSearchParams(location.search);

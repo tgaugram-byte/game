@@ -227,7 +227,7 @@ export class AudioManager {
             const o = c.createOscillator(); o.frequency.value = f;
             const og = c.createGain(); og.gain.value = g; o.connect(og); og.connect(this.amb); o.start();
         }
-        this.clockPan = this.panner([7.35, 1.6, 0.55], 1.0);
+        this.clockPan = this.panner([7.65, 1.6, 0.35], 1.0);
         let tick = 0;
         setInterval(() => {
             if (c.state !== 'running') return;

@@ -84,6 +84,14 @@ export class PlayerController {
         return R.ColliderDesc.capsule(h / 2 - PLAYER.radius, PLAYER.radius);
     }
 
+    /** Turn the view to look at a point (used by the catch sequence). */
+    faceTowards(p: pc.Vec3) {
+        const c = this.camera.getPosition(); const d = p.clone().sub(c);
+        this.yaw = Math.atan2(-d.x, -d.z) * pc.math.RAD_TO_DEG;
+        this.pitch = pc.math.clamp(Math.atan2(d.y, Math.hypot(d.x, d.z)) * pc.math.RAD_TO_DEG, -60, 60);
+        this.syncCamera(0.016);
+    }
+
     hide(pos: pc.Vec3, yaw: number, exit: pc.Vec3) { this.hidden = { pos, yaw, exit }; this.yaw = yaw; this.pitch = 0; if (this.crouched) this.setCrouch(false); }
     unhide() { if (!this.hidden) return; const e = this.hidden.exit; this.hidden = null; this.teleport(e.x, e.y, e.z); }
 

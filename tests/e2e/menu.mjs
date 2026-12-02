@@ -1,0 +1,20 @@
+import { chromium } from 'playwright';
+import { createServer } from 'vite';
+import { writeFileSync } from 'node:fs';
+const server = await createServer({ server: { port: 5199 }, logLevel: 'error' });
+await server.listen();
+const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-dev-shm-usage', '--no-sandbox'] });
+const page = await browser.newPage({ viewport: { width: 800, height: 450 } });
+const errs = []; page.on('pageerror', e => errs.push(String(e)));
+await page.goto('http://localhost:5199/?new&q=low');
+await page.waitForFunction(() => window.__ready === true, null, { timeout: 40000 });
+await page.waitForTimeout(3600);
+try { await page.screenshot({ path: 'tests/e2e/out/menu.png', timeout: 8000 }); console.log('menu shot'); } catch (e) { console.log('menu shot failed', String(e).slice(0, 80)); }
+await page.click('.mm-item[data-k=new]');
+await page.waitForFunction(() => window.__game.enemy, null, { timeout: 8000 });
+await page.evaluate(() => { const g = window.__game; g.enemy.spawn(new g.enemy.pos.constructor(13.4, 0, 10.4), 'Idle', 99); g.enemy.yaw = 180; g.teleport(13.4, 0, 9.0, 180, 4); });
+await page.waitForTimeout(900);
+const url = await page.evaluate(() => window.__game.capture());
+writeFileSync('tests/e2e/out/enemy.png', Buffer.from(url.split(',')[1], 'base64'));
+console.log('enemy shot; errors:', errs.slice(0, 3).join(' | '));
+await browser.close(); await server.close();

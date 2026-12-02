@@ -3,6 +3,7 @@ import type { Physics } from '../physics/Physics';
 import type { DoorSystem, Door } from '../world/Doors';
 import { NavGraph } from './NavGraph';
 import { bus } from '../core/EventBus';
+import { latheMesh } from '../world/Lamps';
 
 export interface PlayerView { pos: pc.Vec3; eye: pc.Vec3; crouched: boolean; hidden: boolean; lit: boolean; collider: unknown; }
 export type EnemyState = 'Idle' | 'Patrol' | 'Suspicious' | 'Investigate' | 'Search' | 'Chase' | 'LostTarget' | 'ReturnToPatrol' | 'Caught';
@@ -55,60 +56,98 @@ export class Enemy {
     private time = 0;
 
     constructor(app: pc.AppBase, private physics: Physics, readonly nav: NavGraph, private doors: DoorSystem, private player: () => PlayerView) {
-        this.buildFigure();
+        this.buildFigure(app);
         app.root.addChild(this.root);
         bus.on('noise', e => this.hear(new pc.Vec3(...e.pos), e.radius, e.source));
     }
 
     // ------------------------------------------------------------ figure
-    private buildFigure() {
+    private buildFigure(app: pc.AppBase) {
+        const dev = app.graphicsDevice;
         const m = (c: [number, number, number], gloss = 0.25, em?: [number, number, number], ei = 1) => {
-            const x = new pc.StandardMaterial(); x.diffuse = new pc.Color(...c); x.gloss = gloss; x.useMetalness = true; x.metalness = 0;
+            const x = new pc.StandardMaterial(); x.diffuse = new pc.Color(...c); x.gloss = gloss; x.useMetalness = true; x.metalness = 0; x.cull = pc.CULLFACE_NONE;
             if (em) { x.emissive = new pc.Color(...em); x.emissiveIntensity = ei; } x.update(); return x;
         };
-        const wool = m([0.2, 0.17, 0.12], 0.1), shirt = m([0.62, 0.6, 0.55], 0.2), trousers = m([0.13, 0.13, 0.14], 0.15);
-        const skin = m([0.62, 0.5, 0.44], 0.35), hair = m([0.55, 0.55, 0.53], 0.2), glass = m([0.03, 0.03, 0.03], 0.95, [0.25, 0.3, 0.35], 0.3);
-        const wood = m([0.3, 0.19, 0.1], 0.5), led = m([0.1, 0.02, 0], 0.5, [1.0, 0.45, 0.1], 4), slipper = m([0.25, 0.08, 0.07], 0.1);
+        const wool = m([0.16, 0.14, 0.1], 0.08), shirt = m([0.55, 0.53, 0.48], 0.15), trousers = m([0.1, 0.1, 0.11], 0.12);
+        const skin = m([0.6, 0.5, 0.45], 0.42), skinDark = m([0.32, 0.22, 0.2], 0.3), hair = m([0.62, 0.62, 0.6], 0.2);
+        const sclera = m([0.85, 0.82, 0.74], 0.6, [0.08, 0.08, 0.07], 1), pupil = m([0.01, 0.01, 0.01], 0.9);
+        const lens = m([0.02, 0.02, 0.025], 0.98); lens.opacity = 0.35; lens.blendType = pc.BLEND_NORMAL; lens.depthWrite = false; lens.update();
+        const frame = m([0.05, 0.04, 0.03], 0.6), wood = m([0.3, 0.19, 0.1], 0.5), led = m([0.1, 0.02, 0], 0.5, [1.0, 0.45, 0.1], 5), slipper = m([0.22, 0.07, 0.06], 0.1);
         const P = this.parts;
         const node = (name: string, parent: pc.Entity, x: number, y: number, z: number) => { const e = new pc.Entity(name); e.setLocalPosition(x, y, z); parent.addChild(e); P[name] = e; return e; };
-        const shape = (parent: pc.Entity, type: any, mat: pc.Material, s: [number, number, number], at: [number, number, number] = [0, 0, 0], rot?: [number, number, number]) => {
+        const shape = (parent: pc.Entity, type: any, mat: pc.Material, sc: [number, number, number], at: [number, number, number] = [0, 0, 0], rot?: [number, number, number]) => {
             const e = new pc.Entity(type); e.addComponent('render', { type, material: mat, castShadows: true });
-            e.setLocalScale(...s); e.setLocalPosition(...at); if (rot) e.setLocalEulerAngles(...rot); parent.addChild(e); return e;
+            e.setLocalScale(...sc); e.setLocalPosition(...at); if (rot) e.setLocalEulerAngles(...rot); parent.addChild(e); return e;
+        };
+        const lathe = (parent: pc.Entity, prof: [number, number][], mat: pc.Material, sc: [number, number, number] = [1, 1, 1], at: [number, number, number] = [0, 0, 0]) => {
+            const e = new pc.Entity('lathe');
+            e.addComponent('render', { meshInstances: [new pc.MeshInstance(latheMesh(dev, prof, 20), mat)], castShadows: true });
+            e.setLocalScale(...sc); e.setLocalPosition(...at); parent.addChild(e); return e;
         };
         const hips = node('hips', this.root, 0, 0.98, 0);
-        shape(hips, 'box', trousers, [0.34, 0.16, 0.22], [0, 0.02, 0]);
+        lathe(hips, [[0.0, -0.08], [0.15, -0.07], [0.17, 0.0], [0.16, 0.1], [0.0, 0.11]], trousers, [1, 1, 0.68]);
         const spine = node('spine', hips, 0, 0.08, 0);
-        shape(spine, 'capsule', wool, [0.4, 0.6, 0.25], [0, 0.3, 0]);           // cardigan torso
-        shape(spine, 'box', shirt, [0.12, 0.2, 0.04], [0, 0.48, 0.115]);       // shirt V
-        // hearing amplifier box on the chest with a warm valve light
-        shape(spine, 'box', wood, [0.15, 0.1, 0.06], [0.05, 0.32, 0.15]);
-        shape(spine, 'sphere', led, [0.022, 0.022, 0.022], [0.1, 0.34, 0.185]);
-        shape(spine, 'cylinder', m([0.05, 0.05, 0.05]), [0.008, 0.38, 0.008], [0.1, 0.55, 0.12], [8, 0, -12]); // wire to the ear
-        const neck = node('neck', spine, 0, 0.62, 0.02);
-        shape(neck, 'cylinder', skin, [0.09, 0.1, 0.09], [0, 0.04, 0]);
-        const head = node('head', neck, 0, 0.11, 0.0);
-        shape(head, 'sphere', skin, [0.19, 0.25, 0.21], [0, 0.1, 0.01]);
-        shape(head, 'sphere', hair, [0.2, 0.15, 0.21], [0, 0.17, -0.02]);
+        // sunken, narrow chest under a long sagging cardigan
+        lathe(spine, [[0.0, -0.05], [0.17, -0.04], [0.16, 0.12], [0.145, 0.26], [0.17, 0.42], [0.2, 0.53], [0.14, 0.6], [0.06, 0.63], [0.0, 0.63]], wool, [1, 1, 0.62]);
+        lathe(spine, [[0.0, -0.18], [0.185, -0.17], [0.175, -0.04], [0.0, -0.03]], wool, [1, 1, 0.66]);        // cardigan hem
+        shape(spine, 'box', shirt, [0.09, 0.2, 0.02], [0, 0.5, 0.118], [-12, 0, 0]);
+        for (let i = 0; i < 4; i++) shape(spine, 'sphere', frame, [0.012, 0.012, 0.008], [0.012, 0.42 - i * 0.11, 0.115]); // buttons
+        // home-made hearing amplifier: wooden box, valve glow, wire to the ear
+        shape(spine, 'box', wood, [0.15, 0.1, 0.065], [0.05, 0.32, 0.135]);
+        shape(spine, 'sphere', led, [0.024, 0.024, 0.024], [0.1, 0.345, 0.17]);
+        shape(spine, 'cylinder', frame, [0.006, 0.4, 0.006], [0.1, 0.56, 0.11], [6, 0, -14]);
+        const glow = new pc.Entity('valve_glow');
+        glow.addComponent('light', { type: 'omni', color: new pc.Color(1, 0.45, 0.12), intensity: 0.5, range: 1.4, castShadows: false });
+        glow.setLocalPosition(0.1, 0.36, 0.25); spine.addChild(glow);
+        const neck = node('neck', spine, 0, 0.6, 0.04);
+        lathe(neck, [[0.045, 0], [0.04, 0.06], [0.045, 0.11]], skin);
+        const head = node('head', neck, 0, 0.1, 0.015);
+        // long, gaunt skull
+        lathe(head, [[0.0, -0.02], [0.04, -0.015], [0.058, 0.02], [0.07, 0.07], [0.082, 0.13], [0.092, 0.19], [0.094, 0.24], [0.08, 0.29], [0.045, 0.32], [0.0, 0.33]], skin, [0.95, 1.08, 1.08]);
+        lathe(head, [[0.0, 0.2], [0.097, 0.205], [0.098, 0.25], [0.08, 0.3], [0.0, 0.31]], hair, [0.97, 1.1, 1.1], [0, 0, -0.012]); // thin grey hair
+        shape(head, 'box', skinDark, [0.14, 0.025, 0.03], [0, 0.205, 0.085]);   // heavy brow shadow
+        shape(head, 'cone', skin, [0.03, 0.06, 0.035], [0, 0.155, 0.1], [80, 0, 0]); // nose
+        shape(head, 'box', skinDark, [0.05, 0.006, 0.01], [0, 0.085, 0.092]);   // thin mouth
         for (const sx of [-1, 1]) {
-            shape(head, 'cylinder', glass, [0.06, 0.012, 0.06], [sx * 0.045, 0.11, 0.105], [90, 0, 0]);   // thick lenses
-            shape(head, 'sphere', skin, [0.04, 0.06, 0.03], [sx * 0.098, 0.1, 0.0]);                   // ears
+            shape(head, 'sphere', skinDark, [0.05, 0.035, 0.03], [sx * 0.036, 0.18, 0.078]);  // sunken sockets
+            // eyes magnified by the thick lenses: too big, unblinking, tiny pupils
+            shape(head, 'sphere', sclera, [0.042, 0.042, 0.03], [sx * 0.036, 0.182, 0.092]);
+            shape(head, 'sphere', pupil, [0.009, 0.009, 0.006], [sx * 0.036, 0.181, 0.107]);
+            shape(head, 'cylinder', lens, [0.07, 0.012, 0.07], [sx * 0.037, 0.182, 0.112], [90, 0, 0]);
+            shape(head, 'torus', frame, [0.07, 0.03, 0.07], [sx * 0.037, 0.182, 0.112], [90, 0, 0]);
+            shape(head, 'sphere', skin, [0.025, 0.055, 0.035], [sx * 0.093, 0.165, 0.0]);      // ears
         }
-        shape(head, 'box', m([0.05, 0.05, 0.05]), [0.025, 0.035, 0.02], [0.105, 0.09, 0.01]);         // ear piece
+        shape(head, 'box', frame, [0.03, 0.006, 0.006], [0, 0.19, 0.114]);
+        shape(head, 'box', m([0.08, 0.07, 0.06]), [0.025, 0.035, 0.022], [0.1, 0.16, 0.01]);  // ear piece
         for (const side of [-1, 1]) {
-            const s = side < 0 ? 'L' : 'R';
-            const sh = node('shoulder' + s, spine, side * 0.22, 0.54, 0);
-            shape(sh, 'capsule', wool, [0.1, 0.36, 0.1], [0, -0.16, 0]);
-            const el = node('elbow' + s, sh, 0, -0.32, 0);
-            shape(el, 'capsule', wool, [0.085, 0.34, 0.085], [0, -0.15, 0]);
-            const hand = node('hand' + s, el, 0, -0.31, 0);
-            shape(hand, 'sphere', skin, [0.07, 0.11, 0.05], [0, -0.03, 0]);
-            const hip = node('hip' + s, hips, side * 0.1, -0.02, 0);
-            shape(hip, 'capsule', trousers, [0.14, 0.5, 0.14], [0, -0.22, 0]);
-            const knee = node('knee' + s, hip, 0, -0.46, 0);
-            shape(knee, 'capsule', trousers, [0.12, 0.5, 0.12], [0, -0.22, 0]);
-            const ankle = node('ankle' + s, knee, 0, -0.47, 0);
-            shape(ankle, 'box', slipper, [0.1, 0.07, 0.27], [0, -0.01, 0.06]);
+            const sd = side < 0 ? 'L' : 'R';
+            const sh = node('shoulder' + sd, spine, side * 0.21, 0.53, 0);
+            lathe(sh, [[0.055, 0.02], [0.05, -0.12], [0.04, -0.32]], wool);
+            const el = node('elbow' + sd, sh, 0, -0.33, 0);
+            lathe(el, [[0.04, 0.0], [0.034, -0.18], [0.028, -0.3]], wool);
+            const hand = node('hand' + sd, el, 0, -0.31, 0);
+            shape(hand, 'box', skin, [0.06, 0.08, 0.022], [0, -0.04, 0]);
+            // long thin fingers
+            for (let f = 0; f < 4; f++) shape(hand, 'capsule', skin, [0.011, 0.11, 0.011], [-0.022 + f * 0.0145, -0.13 - (f === 1 || f === 2 ? 0.01 : 0), 0.004], [6, 0, 0]);
+            shape(hand, 'capsule', skin, [0.012, 0.07, 0.012], [side * -0.035, -0.07, 0.012], [20, 0, side * 35]);
+            const hp = node('hip' + sd, hips, side * 0.095, -0.03, 0);
+            lathe(hp, [[0.075, 0.02], [0.068, -0.2], [0.05, -0.45]], trousers);
+            const kn = node('knee' + sd, hp, 0, -0.46, 0);
+            lathe(kn, [[0.05, 0.0], [0.045, -0.2], [0.038, -0.45]], trousers);
+            const an = node('ankle' + sd, kn, 0, -0.47, 0);
+            shape(an, 'box', slipper, [0.1, 0.07, 0.27], [0, -0.01, 0.06]);
         }
+    }
+
+    /** Catch: he grabs and leans into the player's face (camera is turned by the game). */
+    lunge(towards: pc.Vec3) {
+        const d = towards.clone().sub(this.pos); d.y = 0;
+        const len = d.length() || 1;
+        this.yaw = Math.atan2(d.x, d.z) * pc.math.RAD_TO_DEG;
+        if (len > 0.7) this.pos.add(d.mulScalar((len - 0.7) / len));
+        this.lookTarget = towards.clone().add(new pc.Vec3(0, 1.5, 0));
+        this.headYaw = 0; this.headPitch = 0;
+        this.animate(0.016);
     }
 
     // ------------------------------------------------------------ control
@@ -396,8 +435,16 @@ export class Enemy {
         ty = pc.math.clamp(ty, -70, 70); tp = pc.math.clamp(tp, -35, 35);
         const k = Math.min(1, dt * 5);
         this.headYaw += (ty - this.headYaw) * k; this.headPitch += (tp - this.headPitch) * k;
-        P.neck.setLocalEulerAngles(this.headPitch * 0.4 - 8, this.headYaw * 0.4, listen ? 14 : 0);
-        P.head.setLocalEulerAngles(this.headPitch * 0.6, this.headYaw * 0.6, listen ? 8 : 0);
+        // nervous twitches: a sudden small jerk of the head every few seconds, an unnatural tilt while listening
+        const tw = Math.sin(t * 0.37) > 0.985 ? Math.sin(t * 60) * 9 : 0;
+        const tilt = listen ? 26 + Math.sin(t * 0.8) * 4 : 0;
+        P.neck.setLocalEulerAngles(this.headPitch * 0.4 - 10, this.headYaw * 0.4 + tw, tilt * 0.6);
+        P.head.setLocalEulerAngles(this.headPitch * 0.6, this.headYaw * 0.6 + tw * 0.5, tilt * 0.4);
+        if (this.state === 'Caught') {
+            P.shoulderL.setLocalEulerAngles(-95, 0, 15); P.shoulderR.setLocalEulerAngles(-95, 0, -15);
+            P.elbowL.setLocalEulerAngles(-25, 0, 0); P.elbowR.setLocalEulerAngles(-25, 0, 0);
+            P.spine.setLocalEulerAngles(24, 0, 0);
+        }
     }
 
     get isChasing() { return this.state === 'Chase' || this.state === 'LostTarget'; }

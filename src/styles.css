@@ -75,3 +75,48 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ink); 
 .kp-key:active { background: #4a4238; }
 .kp-close { grid-column: 1 / 4; background: transparent; color: var(--paper-dim); border: 1px solid #3a342c; padding: 8px; font: 11px var(--sans); letter-spacing: 0.2em; text-transform: uppercase; }
 .danger { position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 22vmin rgba(120,0,0,0.0); transition: box-shadow 0.4s; z-index: 3; }
+
+/* ===== Title menu ===== */
+.mm { position: absolute; inset: 0; z-index: 40; color: var(--paper); font-family: 'IBM Plex Sans', var(--sans); opacity: 0; transition: opacity 1.6s ease; }
+.mm.in { opacity: 1; }
+.mm.out { opacity: 0; transition: opacity 1.3s ease; pointer-events: none; }
+.mm-shade { position: absolute; inset: 0; background:
+  linear-gradient(90deg, rgba(6,5,4,0.94) 0%, rgba(6,5,4,0.78) 32%, rgba(6,5,4,0.25) 62%, rgba(6,5,4,0.55) 100%),
+  radial-gradient(ellipse at 70% 50%, transparent 30%, rgba(0,0,0,0.6) 100%); }
+.mm-left { position: absolute; left: max(6vw, calc(env(safe-area-inset-left) + 24px)); top: 50%; transform: translateY(-50%); max-width: 46vw; }
+.mm-kicker { font-size: 11px; letter-spacing: 0.42em; text-transform: uppercase; color: rgba(217,210,195,0.55); opacity: 0; animation: mmUp 1.2s 0.3s forwards; }
+.mm-title { font-family: 'Cormorant Garamond', serif; font-weight: 300; font-size: clamp(34px, 6.4vw, 92px); line-height: 0.95; letter-spacing: 0.16em; margin: 0.35em 0 0.25em; text-shadow: 0 0 40px rgba(255,180,107,0.12); }
+.mm-title span { display: inline-block; opacity: 0; filter: blur(10px); animation: mmLetter 1.4s forwards; }
+.mm-title:hover span { animation: mmLetter 1.4s forwards, mmFlicker 3.2s 2s infinite; }
+.mm-rule { width: min(360px, 34vw); height: 1px; background: rgba(217,210,195,0.12); margin: 18px 0 16px; overflow: hidden; }
+.mm-rule i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #7a2420, #c9a46a); animation: mmRule 1.8s 1.8s cubic-bezier(.2,.7,.2,1) forwards; }
+.mm-tag { font-family: 'Cormorant Garamond', serif; font-style: italic; font-weight: 500; font-size: clamp(15px, 1.8vw, 22px); color: rgba(217,210,195,0.7); opacity: 0; animation: mmUp 1.2s 2.2s forwards; }
+.mm-nav { display: flex; flex-direction: column; gap: 4px; margin-top: clamp(22px, 5vh, 52px); }
+.mm-item { position: relative; display: flex; align-items: baseline; gap: 18px; background: none; border: 0; color: var(--paper); padding: 10px 0; cursor: pointer; text-align: left; opacity: 0; animation: mmUp 0.9s forwards; }
+.mm-item:nth-child(1) { animation-delay: 2.5s; } .mm-item:nth-child(2) { animation-delay: 2.62s; } .mm-item:nth-child(3) { animation-delay: 2.74s; } .mm-item:nth-child(4) { animation-delay: 2.86s; }
+.mm-item em { font-family: 'Cormorant Garamond', serif; font-style: normal; font-size: 13px; letter-spacing: 0.1em; color: rgba(201,164,106,0.6); width: 26px; }
+.mm-item span { font-family: 'Cormorant Garamond', serif; font-size: clamp(20px, 2.6vw, 30px); letter-spacing: 0.08em; transition: transform 0.45s cubic-bezier(.2,.7,.2,1), color 0.3s; }
+.mm-item b { position: absolute; left: 44px; bottom: 6px; height: 1px; width: 0; background: #a33a33; transition: width 0.5s cubic-bezier(.2,.7,.2,1); }
+.mm-item:hover span, .mm-item:focus-visible span { transform: translateX(10px); color: #fff; }
+.mm-item:hover b, .mm-item:focus-visible b { width: 140px; }
+.mm-item:focus-visible { outline: none; }
+.mm-foot { position: absolute; right: max(4vw, calc(env(safe-area-inset-right) + 18px)); bottom: max(4vh, calc(env(safe-area-inset-bottom) + 14px)); display: flex; align-items: center; gap: 12px; font-size: 10px; letter-spacing: 0.32em; text-transform: uppercase; color: rgba(217,210,195,0.4); opacity: 0; animation: mmUp 1s 3.1s forwards; }
+.mm-dot { width: 4px; height: 4px; border-radius: 50%; background: #a33a33; box-shadow: 0 0 8px #a33a33; animation: pulse 2.4s infinite; }
+.mm-panel { position: absolute; inset: 0; display: flex; align-items: center; justify-content: flex-end; padding-right: max(6vw, 24px); background: rgba(4,3,3,0.35); transition: opacity 0.4s; }
+.mm-panel.hidden { opacity: 0; pointer-events: none; }
+.mm-card { width: min(440px, 88vw); max-height: 84vh; overflow: auto; padding: 30px 34px; background: linear-gradient(160deg, rgba(28,24,21,0.96), rgba(14,12,11,0.96)); border: 1px solid rgba(201,164,106,0.18); box-shadow: 0 30px 80px rgba(0,0,0,0.7); }
+.mm-card h2 { font-family: 'Cormorant Garamond', serif; font-weight: 400; font-size: 30px; letter-spacing: 0.12em; margin: 0 0 18px; }
+.mm-card p { font-family: 'Cormorant Garamond', serif; font-size: 18px; line-height: 1.5; color: rgba(217,210,195,0.82); margin: 0 0 12px; }
+.mm-card .mm-credits, .mm-card .mm-note { font-family: 'IBM Plex Sans', sans-serif; font-size: 11px; letter-spacing: 0.06em; line-height: 1.7; color: rgba(217,210,195,0.5); }
+.mm-row { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 12px 0; border-bottom: 1px solid rgba(217,210,195,0.07); font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase; }
+.mm-row input[type=range] { width: 150px; accent-color: #a33a33; }
+.mm-row select { background: #12100e; color: var(--paper); border: 1px solid rgba(201,164,106,0.3); padding: 6px 8px; font: 12px 'IBM Plex Sans', sans-serif; }
+.mm-back { margin-top: 20px; background: none; border: 1px solid rgba(217,210,195,0.25); color: var(--paper); padding: 10px 22px; font: 500 11px 'IBM Plex Sans', sans-serif; letter-spacing: 0.3em; text-transform: uppercase; cursor: pointer; }
+.mm-back:hover { border-color: #c9a46a; }
+@keyframes mmLetter { to { opacity: 1; filter: blur(0); } }
+@keyframes mmUp { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+@keyframes mmRule { to { width: 100%; } }
+@keyframes mmFlicker { 0%, 92%, 100% { opacity: 1; } 93% { opacity: 0.4; } 95% { opacity: 0.9; } 96% { opacity: 0.2; } }
+@media (max-height: 460px) { .mm-title { font-size: clamp(28px, 7vh, 54px); } .mm-nav { margin-top: 10px; } .mm-item { padding: 5px 0; } .mm-tag { display: none; } }
+/* elegant loading screen */
+.screen h1 { font-family: 'Cormorant Garamond', var(--serif); font-weight: 300; }

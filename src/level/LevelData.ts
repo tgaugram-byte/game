@@ -85,7 +85,7 @@ export const ROOMS: Room[] = [
     { id: 'G5', name: 'Ванная', level: 'G', x0: 2.5, z0: 5, x1: 7, z1: 8, floor: 'tiles_floor', wall: 'tiles_wall_green', ceiling: 'plaster_white', surface: 'tile', acoustic: 'tile', lamp: null },
     { id: 'G6', name: 'Кабинет', level: 'G', x0: 0, z0: 8, x1: 7, z1: 13, floor: 'parquet', wall: 'wood_dark', ceiling: 'plaster_nicotine', surface: 'wood', acoustic: 'soft', lamp: null },
     { id: 'G7', name: 'Столовая', level: 'G', x0: 10.5, z0: 0, x1: 18, z1: 5, floor: 'parquet', wall: 'wallpaper_ochre', ceiling: 'plaster_nicotine', surface: 'wood', acoustic: 'hard', lamp: null },
-    { id: 'G8', name: 'Гостиная', level: 'G', x0: 10.5, z0: 5, x1: 18, z1: 13, floor: 'parquet', wall: 'wallpaper_ochre', ceiling: 'plaster_nicotine', surface: 'wood', acoustic: 'soft', lamp: { color: warm, intensity: 1.1, offset: [16.3, 11.9], height: 0 } },
+    { id: 'G8', name: 'Гостиная', level: 'G', x0: 10.5, z0: 5, x1: 18, z1: 13, floor: 'parquet', wall: 'wallpaper_ochre', ceiling: 'plaster_nicotine', surface: 'wood', acoustic: 'soft', lamp: { color: warm, intensity: 1.1, offset: [17.35, 12.35], height: 0 } },
     // ---------- First floor ----------
     { id: 'F1', name: 'Верхний холл', level: 'F', x0: 7, z0: 0, x1: 10.5, z1: 9, floor: 'carpet_red', wall: 'wallpaper_faded', ceiling: 'plaster_nicotine', surface: 'carpet', acoustic: 'hard', lamp: null },
     { id: 'F2', name: 'Детская', level: 'F', x0: 0, z0: 0, x1: 7, z1: 5, floor: 'planks', wall: 'wallpaper_faded', ceiling: 'plaster_white', surface: 'wood', acoustic: 'soft', lamp: null },
