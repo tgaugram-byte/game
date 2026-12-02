@@ -40,6 +40,8 @@ export class PlayerController {
     grounded = false;
     speed = 0;
     private tmp = new pc.Vec3();
+    private stuckTime = 0;
+    private idleT = 0;
 
     constructor(private app: pc.AppBase, private physics: Physics, private input: InputManager, private quality: { flashShadowRes: number; flashShadowType: number }) {}
 
@@ -129,6 +131,11 @@ export class PlayerController {
         this.body.setNextKinematicTranslation({ x: t.x + mv.x, y: t.y + mv.y, z: t.z + mv.z });
         const moved = Math.hypot(mv.x, mv.z);
         this.speed = dt > 0 ? moved / dt : 0;
+        // Stuck guard: pushing the stick but not moving for a while -> check for overlap and step out.
+        if (Math.hypot(inp.move.x, inp.move.y) > 0.3 && moved < 0.002) {
+            this.stuckTime += dt;
+            if (this.stuckTime > 0.7) { this.stuckTime = 0; this.unstuck(); }
+        } else this.stuckTime = 0;
 
         // --- footsteps (stride based) & bob phase
         const mode = this.crouched ? 'crouch' : running ? 'run' : 'walk';
@@ -164,6 +171,45 @@ export class PlayerController {
         this.syncCamera(dt, mode);
     }
 
+    /** True if the capsule currently overlaps any collider except itself. */
+    private overlapsAt(x: number, y: number, z: number) {
+        const R = this.physics.R;
+        const h = this.currentHeight();
+        const shape = new R.Capsule(h / 2 - PLAYER.radius - 0.02, PLAYER.radius - 0.02);
+        let hit = false;
+        this.physics.world.intersectionsWithShape({ x, y, z }, { x: 0, y: 0, z: 0, w: 1 }, shape, () => { hit = true; return false; }, undefined, undefined, this.collider);
+        return hit;
+    }
+
+    /** Move the player to the nearest free spot if something (furniture, a door) ended up inside the capsule. */
+    unstuck() {
+        const t = this.body.translation();
+        if (!this.overlapsAt(t.x, t.y, t.z)) return false;
+        for (let r = 0.25; r <= 1.6; r += 0.15) {
+            for (let k = 0; k < 16; k++) {
+                const a = (k / 16) * Math.PI * 2;
+                const x = t.x + Math.cos(a) * r, z = t.z + Math.sin(a) * r;
+                if (this.overlapsAt(x, t.y, z)) continue;
+                // keep the new spot reachable: no wall between old and new position at chest height
+                const dx = x - t.x, dz = z - t.z, len = Math.hypot(dx, dz);
+                const wall = this.physics.ray({ x: t.x, y: t.y + 0.3, z: t.z }, { x: dx / len, y: 0, z: dz / len }, len, this.collider);
+                if (wall !== null && wall < len - 0.05 && r > 0.4) continue;
+                this.body.setTranslation({ x, y: t.y, z }, true);
+                this.body.setNextKinematicTranslation({ x, y: t.y, z });
+                this.vel.set(0, 0, 0);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Shift the player horizontally (used when a pushed object reaches them). */
+    nudge(dx: number, dz: number) {
+        const t = this.body.translation();
+        this.body.setTranslation({ x: t.x + dx, y: t.y, z: t.z + dz }, true);
+        this.body.setNextKinematicTranslation({ x: t.x + dx, y: t.y, z: t.z + dz });
+    }
+
     setCrouch(c: boolean) {
         if (c === this.crouched) return;
         if (!c) {
@@ -193,8 +239,14 @@ export class PlayerController {
         const roll = Math.sin(this.stepPhase) * br * amt;
         this.root.setPosition(p.x, p.y, p.z);
         this.root.setEulerAngles(0, this.yaw, 0);
-        this.camera.setLocalPosition(bobX, this.eyeH + bobY, 0);
-        this.camera.setLocalEulerAngles(this.pitch, 0, roll);
+        // subtle breathing sway when standing still (stronger when out of breath)
+        this.idleT += dt;
+        const still = 1 - Math.min(1, this.speed / 0.6);
+        const tired = 1 + (1 - this.stamina / PLAYER.staminaMax) * 2.5;
+        const swayY = Math.sin(this.idleT * 1.6 * Math.min(tired, 2)) * 0.006 * still * tired * this.bobAmount;
+        const swayP = Math.sin(this.idleT * 0.9) * 0.25 * still * this.bobAmount;
+        this.camera.setLocalPosition(bobX, this.eyeH + bobY + swayY, 0);
+        this.camera.setLocalEulerAngles(this.pitch + swayP, 0, roll);
     }
 
     roomName() { return ROOMS.find(r => r.id === this.roomId)?.name ?? ''; }

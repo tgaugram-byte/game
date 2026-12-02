@@ -35,6 +35,10 @@ export class Story {
     private itemEntities = new Map<string, pc.Entity>();
     private wardrobe?: { entity: pc.Entity; body: ReturnType<Physics['createKinematicBox']>['body']; start: pc.Vec3; t: number; moving: boolean; center: pc.Vec3; half: pc.Vec3 };
 
+    /** Set by Game: moves the player by (dx, dz) and frees them if stuck. */
+    pushPlayer: (dx: number, dz: number) => void = () => undefined;
+    unstuckPlayer: () => void = () => undefined;
+
     constructor(private app: pc.AppBase, private doors: DoorSystem, private ix: InteractionSystem, private props: PropSystem,
         private physics: Physics, private hud: Hud, private playerPos: () => pc.Vec3, private playerCrouched: () => boolean, private playerRunning: () => boolean) {}
 
@@ -188,7 +192,15 @@ export class Story {
         if (this.wardrobe?.moving) {
             this.wardrobe.t = Math.min(1, this.wardrobe.t + dt / 1.4);
             this.syncWardrobe();
-            if (this.wardrobe.t >= 1) this.wardrobe.moving = false;
+            // If the player stands where the wardrobe is going, push them along instead of clipping into them.
+            const w = this.wardrobe;
+            const c = w.entity.getPosition().clone().add(w.center.clone().sub(w.start));
+            const p = this.playerPos();
+            const r = 0.3;
+            const inZ = p.z > c.z - w.half.z - r && p.z < c.z + w.half.z + r;
+            const front = c.x + w.half.x;
+            if (inZ && p.x > c.x - w.half.x && p.x < front + r) this.pushPlayer(front + r + 0.02 - p.x, 0);
+            if (w.t >= 1) { w.moving = false; this.unstuckPlayer(); }
         }
     }
 

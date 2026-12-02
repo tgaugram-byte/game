@@ -47,12 +47,16 @@ export class ArchitectureBuilder {
 
     build(): ArchitectureResult {
         for (const id of ['B', 'G', 'F'] as LevelId[]) {
+            this.mb.group = id;
             this.buildWalls(id);
             this.buildFloorsAndCeilings(id);
         }
+        this.mb.group = 'G';
         for (const p of PARTITIONS) this.buildPartition(p);
-        for (const s of STAIRS) this.buildStair(s);
+        for (const s of STAIRS) { this.mb.group = s.id === 'stair_basement' ? 'B' : 'G'; this.buildStair(s); }
+        this.mb.group = 'F';
         this.buildStairwellRailing();
+        this.mb.group = 'X';
         this.buildRoof();
         this.buildGround();
         this.buildLights();

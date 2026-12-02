@@ -5,11 +5,14 @@ export type V3 = [number, number, number];
 /** Accumulates triangles per material key; UVs are world-planar so textures stay continuous across pieces. */
 export class MeshBuilder {
     private buckets = new Map<string, { p: number[]; n: number[]; uv: number[]; i: number[] }>();
+    /** Current group (level id or 'X' for exterior); geometry is bucketed per group+material so whole floors can be hidden. */
+    group = 'X';
     constructor(private uvScale: (mat: string) => number) {}
 
     private bucket(mat: string) {
-        let b = this.buckets.get(mat);
-        if (!b) { b = { p: [], n: [], uv: [], i: [] }; this.buckets.set(mat, b); }
+        const key = `${this.group}|${mat}`;
+        let b = this.buckets.get(key);
+        if (!b) { b = { p: [], n: [], uv: [], i: [] }; this.buckets.set(key, b); }
         return b;
     }
 
@@ -21,7 +24,7 @@ export class MeshBuilder {
         const f: V3 = [-n[0], -n[1], -n[2]];
         const r = normalize(cross(f, u));
         const vUp = normalize(cross(r, f));
-        const s = 1 / this.uvScale(mat);
+        const s = 1 / this.uvScale(mat.split('|').pop()!);
         // Robust winding: ensure the polygon faces `normal`.
         if (pts.length >= 3) {
             const e1: V3 = [pts[1][0] - pts[0][0], pts[1][1] - pts[0][1], pts[1][2] - pts[0][2]];
@@ -68,8 +71,15 @@ export class MeshBuilder {
     }
 
     build(device: pc.GraphicsDevice, materials: (key: string) => pc.Material): pc.MeshInstance[] {
-        const out: pc.MeshInstance[] = [];
-        for (const [key, b] of this.buckets) {
+        return [...this.buildGroups(device, materials).values()].flat();
+    }
+
+    buildGroups(device: pc.GraphicsDevice, materials: (key: string) => pc.Material): Map<string, pc.MeshInstance[]> {
+        const groups = new Map<string, pc.MeshInstance[]>();
+        for (const [bkey, b] of this.buckets) {
+            const [group, key] = bkey.split('|');
+            if (!groups.has(group)) groups.set(group, []);
+            const out = groups.get(group)!;
             if (!b.i.length) continue;
             const mesh = new pc.Mesh(device);
             mesh.setPositions(b.p);
@@ -80,7 +90,7 @@ export class MeshBuilder {
             mesh.update(pc.PRIMITIVE_TRIANGLES);
             out.push(new pc.MeshInstance(mesh, materials(key)));
         }
-        return out;
+        return groups;
     }
 
     get triangleCount() { let t = 0; for (const b of this.buckets.values()) t += b.i.length / 3; return t; }

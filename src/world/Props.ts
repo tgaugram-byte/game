@@ -48,6 +48,8 @@ export const PLACEMENTS: Placement[] = [
 export class PropSystem {
     readonly colliders: BoxCollider[] = [];
     readonly entities = new Map<string, { entity: pc.Entity; half: pc.Vec3; center: pc.Vec3 }>();
+    /** Prop holders per level, for per-floor culling. */
+    readonly byLevel: Record<LevelId, pc.Entity[]> = { B: [], G: [], F: [] };
     constructor(private app: pc.AppBase, private physics: Physics) {}
 
     async load(base: string, onProgress?: (f: number) => void) {
@@ -75,6 +77,7 @@ export class PropSystem {
             e.setLocalScale(s, s, s);
             e.setLocalPosition(-aabb.center.x * s, -(aabb.center.y - aabb.halfExtents.y) * s, -aabb.center.z * s);
             holder.setPosition(p.x, LEVELS[p.level].y, p.z);
+            this.byLevel[p.level].push(holder);
             holder.setEulerAngles(0, p.rot, 0);
             const w = this.aabbOf(holder);
             for (const r of holder.findComponents('render') as pc.RenderComponent[]) { r.castShadows = true; r.receiveShadows = true; }
