@@ -35,6 +35,8 @@ export class PlayerController {
     private exhausted = false;
     flashlightOn = true;
     battery = 1;
+    /** Multiplier driven by scripted scares (flicker, dying torch). 1 = normal. */
+    flashMul = 1;
     bobAmount = 1;
     roomId = '';
     grounded = false;
@@ -180,8 +182,8 @@ export class PlayerController {
         }
         if (this.flashlightOn) this.battery = Math.max(0, this.battery - dt / 1800);
         const fl = this.flashlight.light!;
-        fl.enabled = this.flashlightOn && this.battery > 0;
-        fl.intensity = 2.6 * (this.battery < 0.15 ? (0.6 + 0.4 * Math.random()) : 1);
+        fl.enabled = this.flashlightOn && this.battery > 0 && this.flashMul > 0.02;
+        fl.intensity = 2.6 * this.flashMul * (this.battery < 0.15 ? (0.6 + 0.4 * Math.random()) : 1);
 
         // --- room tracking
         const p = this.position;

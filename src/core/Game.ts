@@ -23,6 +23,7 @@ import { NavGraph } from '../enemy/NavGraph';
 import { Endgame } from '../game/Endgame';
 import { Enemy, type PlayerView } from '../enemy/Enemy';
 import { roomAt } from '../level/LevelData';
+import { Haunting } from '../game/Haunting';
 
 export class Game {
     app!: pc.AppBase;
@@ -47,6 +48,7 @@ export class Game {
     nav!: NavGraph;
     enemy?: Enemy;
     endgame?: Endgame;
+    haunt?: Haunting;
     private lib!: MaterialLibrary;
     private caughtTimes = 0;
     private levelEntities: Record<LevelId, pc.Entity[]> = { B: [], G: [], F: [] };
@@ -118,6 +120,12 @@ export class Game {
                 caughtCount: () => this.caughtTimes
             });
             this.endgame.build();
+            this.haunt = new Haunting(this.app, this.physics, this.doors, this.audio, this.hud, this.props, this.nav, {
+                player: () => this.player,
+                story: () => this.story,
+                enemy: () => this.enemy,
+                lamps: () => { const fl = new Set(this.flicker.map(f => f.light)); return this.lampsByLevel.filter(l => l.light.light && !fl.has(l.light.light)).map(l => ({ light: l.light, level: l.level })); }
+            }, this.ui);
             this.applyNight();
             bus.on('player:caught', () => this.onCaught());
             bus.on('power', () => { this.visibleLevel = null; });
@@ -344,6 +352,7 @@ export class Game {
             const tension = e.isChasing ? 1 : Math.max(0, 1 - len / 12) * (e.state === 'Investigate' || e.state === 'Search' ? 0.8 : 0.45);
             this.audio.updateEnemy(ep, e.state === 'Suspicious', tension, occl);
         }
+        this.haunt?.update(Math.min(rawDt, 0.05));
         if (this.hud && this.player.hidden) {
             this.hud.setPrompt('Выйти из шкафа');
             if (this.input.interact) this.player.unhide();

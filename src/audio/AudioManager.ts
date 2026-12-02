@@ -255,8 +255,140 @@ export class AudioManager {
             case 'bolt': for (let i = 0; i < 3; i++) { this.thump(dest, 90 - i * 10, 0.2, 0.4, i * 0.35); this.burst(dest, 0.25, 900, 1, 0.3, 'lowpass', i * 0.35); } break;
             case 'glass': for (let i = 0; i < 5; i++) this.burst(dest, 0.06 + Math.random() * 0.08, 4000 + Math.random() * 3000, 3, 0.25 * gain, 'bandpass', i * 0.025); break;
             case 'hatch': this.thump(dest, 70, 0.3, 0.4 * gain); this.creak(dest, 0.7, 0.1 * gain, 0.05); this.burst(dest, 0.5, 500, 0.6, 0.15 * gain, 'lowpass', 0.2); break;
+            // ---------------- haunting (src/game/Haunting.ts) ----------------
+            case 'sting': {
+                // dissonant string-like cluster that tears in, plus a sub hit and a hiss
+                const c = this.ctx, t = c.currentTime;
+                for (const f of [466, 494, 554, 587, 932, 988]) {
+                    const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f, t); o.frequency.linearRampToValueAtTime(f * 1.03, t + 1.4);
+                    const lfo = c.createOscillator(); lfo.frequency.value = 6 + Math.random() * 3; const lg = c.createGain(); lg.gain.value = f * 0.012; lfo.connect(lg); lg.connect(o.frequency); lfo.start(t); lfo.stop(t + 1.8);
+                    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.setValueAtTime(6000, t); lp.frequency.exponentialRampToValueAtTime(900, t + 1.6);
+                    const g = c.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.045 * gain, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.7);
+                    o.connect(lp); lp.connect(g); g.connect(this.sfx); o.start(t); o.stop(t + 1.8);
+                }
+                this.thump(this.sfx, 38, 0.9, 0.8 * gain); this.burst(this.sfx, 0.6, 5000, 0.5, 0.18 * gain, 'highpass');
+                break;
+            }
+            case 'sting_soft': {
+                // reversed swell that cuts off dead, then a low knock
+                const c = this.ctx, t = c.currentTime;
+                const src = c.createBufferSource(); src.buffer = this.noise;
+                const hp = c.createBiquadFilter(); hp.type = 'bandpass'; hp.Q.value = 0.6; hp.frequency.setValueAtTime(800, t); hp.frequency.exponentialRampToValueAtTime(5000, t + 1.1);
+                const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.25 * gain, t + 1.1); g.gain.setValueAtTime(0, t + 1.11);
+                src.connect(hp); hp.connect(g); g.connect(this.sfx); src.start(t); src.stop(t + 1.2);
+                for (const f of [220, 233]) this.tone(this.sfx, 'sine', f, f * 0.98, t + 1.1, 1.4, 0.06 * gain, 0.01);
+                this.thump(this.sfx, 45, 0.5, 0.5 * gain, 1.1);
+                break;
+            }
+            case 'knock': for (let i = 0; i < 3; i++) { this.thump(dest, 120, 0.07, 0.55 * gain, i * 0.34); this.burst(dest, 0.05, 900, 1, 0.3 * gain, 'lowpass', i * 0.34); } break;
+            case 'knock_fast': for (let i = 0; i < 7; i++) { this.thump(dest, 110 + Math.random() * 20, 0.06, 0.6 * gain, i * 0.13); this.burst(dest, 0.04, 1000, 1, 0.35 * gain, 'lowpass', i * 0.13); } break;
+            case 'slam': this.thump(dest, 52, 0.45, 1.0 * gain); this.thump(dest, 140, 0.08, 0.5 * gain); this.burst(dest, 0.35, 500, 0.6, 0.5 * gain, 'lowpass'); this.burst(dest, 0.08, 3000, 1, 0.15 * gain, 'bandpass', 0.02); break;
+            case 'laugh': {
+                // a small child giggling: pitched, breathy syllables through a vowel formant
+                const c = this.ctx, t0 = c.currentTime;
+                const n = 5 + Math.floor(Math.random() * 3), base = 430 + Math.random() * 60;
+                const form = c.createBiquadFilter(); form.type = 'bandpass'; form.frequency.value = 1400; form.Q.value = 1.6; form.connect(dest);
+                for (let i = 0; i < n; i++) {
+                    const t = t0 + i * (0.13 + Math.random() * 0.03), f = base * (1 - i * 0.025);
+                    const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f * 1.12, t); o.frequency.exponentialRampToValueAtTime(f, t + 0.08);
+                    const g = c.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.09 * gain, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.11);
+                    o.connect(g); g.connect(form); o.start(t); o.stop(t + 0.13);
+                    this.burst(dest, 0.07, 3000, 1.5, 0.03 * gain, 'bandpass', t - t0);
+                }
+                break;
+            }
+            case 'breath': {
+                // slow, heavy breathing right there (in, out, in, out)
+                for (let i = 0; i < 2; i++) {
+                    this.swell(dest, 1500, 0.9, 1.0, 0.16 * gain, i * 2.6);
+                    this.swell(dest, 700, 0.7, 1.3, 0.2 * gain, i * 2.6 + 1.1);
+                }
+                break;
+            }
+            case 'static': {
+                const c = this.ctx, t = c.currentTime;
+                const src = c.createBufferSource(); src.buffer = this.noise; src.loop = true;
+                const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2600; bp.Q.value = 0.5;
+                const g = c.createGain(); g.gain.setValueAtTime(0, t);
+                for (let k = 0; k < 40; k++) g.gain.setValueAtTime((Math.random() < 0.7 ? 0.12 : 0.03) * gain, t + k * 0.06);
+                g.gain.setValueAtTime(0, t + 2.5);
+                src.connect(bp); bp.connect(g); g.connect(dest); src.start(t); src.stop(t + 2.6);
+                for (let k = 0; k < 3; k++) this.tone(dest, 'square', 180 + k * 7, 160, t + 0.6 + k * 0.5, 0.25, 0.012 * gain, 0.05); // a voice buried in it
+                break;
+            }
+            case 'thud_fall': {
+                this.thump(dest, 95, 0.14, 0.6 * gain); this.burst(dest, 0.05, 2200, 1.2, 0.25 * gain);
+                for (let i = 0; i < 6; i++) this.burst(dest, 0.06, 1400 - i * 120, 2, (0.12 - i * 0.015) * gain, 'bandpass', 0.25 + i * (0.14 + i * 0.02)); // rolling away
+                break;
+            }
+            case 'chime': {
+                const c = this.ctx, t = c.currentTime;
+                for (const [r, g0] of [[1, 0.12], [2.01, 0.06], [2.98, 0.04], [4.16, 0.025], [5.43, 0.012]] as const) this.tone(dest, 'sine', 147 * r, 147 * r, t, 3.2 / Math.sqrt(r), g0 * gain, 0.004);
+                break;
+            }
+            case 'scratch': for (let i = 0; i < 9; i++) this.burst(dest, 0.12 + Math.random() * 0.15, 2500 + Math.random() * 2500, 6, 0.07 * gain, 'bandpass', i * 0.19 + Math.random() * 0.05); break;
+            case 'heartbeat': this.thump(this.sfx, 52, 0.16, 0.45 * gain); this.thump(this.sfx, 46, 0.14, 0.32 * gain, 0.17); break;
+            case 'whoosh': {
+                const c = this.ctx, t = c.currentTime;
+                const src = c.createBufferSource(); src.buffer = this.noise;
+                const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 1.2; bp.frequency.setValueAtTime(250, t); bp.frequency.exponentialRampToValueAtTime(1600, t + 0.25); bp.frequency.exponentialRampToValueAtTime(300, t + 0.6);
+                const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.35 * gain, t + 0.22); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.65);
+                src.connect(bp); bp.connect(g); g.connect(dest); src.start(t); src.stop(t + 0.7);
+                break;
+            }
+            case 'drip': { const t = this.ctx.currentTime; this.tone(dest, 'sine', 1900, 700, t, 0.08, 0.06 * gain, 0.002); break; }
+            case 'wet_step': this.burst(dest, 0.12, 700, 0.8, 0.22 * gain, 'lowpass'); this.burst(dest, 0.05, 2600, 2, 0.06 * gain, 'bandpass', 0.04); break;
+            case 'cry': {
+                // a woman sobbing somewhere far away
+                const c = this.ctx, t0 = c.currentTime;
+                const form = c.createBiquadFilter(); form.type = 'bandpass'; form.frequency.value = 900; form.Q.value = 2; form.connect(dest);
+                for (let i = 0; i < 4; i++) {
+                    const t = t0 + i * 0.9 + Math.random() * 0.2, f = 370 - i * 12;
+                    const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f * 1.15, t); o.frequency.exponentialRampToValueAtTime(f * 0.8, t + 0.6);
+                    const vib = c.createOscillator(); vib.frequency.value = 7; const vg = c.createGain(); vg.gain.value = 9; vib.connect(vg); vg.connect(o.frequency);
+                    const g = c.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.05 * gain, t + 0.08); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.7);
+                    o.connect(g); g.connect(form); o.start(t); o.stop(t + 0.75); vib.start(t); vib.stop(t + 0.75);
+                    this.swell(dest, 1200, 0.25, 0.3, 0.05 * gain, t - t0 + 0.65);
+                }
+                break;
+            }
+            case 'scream_far': {
+                const c = this.ctx, t = c.currentTime;
+                const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1300; lp.connect(dest);
+                for (const r of [1, 1.5, 2.02]) {
+                    const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(520 * r, t); o.frequency.linearRampToValueAtTime(820 * r, t + 0.35); o.frequency.exponentialRampToValueAtTime(430 * r, t + 1.5);
+                    const g = c.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.05 * gain / r, t + 0.1); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.6);
+                    o.connect(g); g.connect(lp); o.start(t); o.stop(t + 1.7);
+                }
+                break;
+            }
+            case 'hum_song': {
+                // a child humming the music-box tune, off key
+                const c = this.ctx, t0 = c.currentTime;
+                const form = c.createBiquadFilter(); form.type = 'bandpass'; form.frequency.value = 700; form.Q.value = 1.2; form.connect(dest);
+                [392, 440, 494, 587, 494, 440, 392, 330].forEach((f, i) => this.tone(form, 'triangle', f * (1 + (Math.random() - 0.5) * 0.02), f * 0.99, t0 + i * 0.42, 0.45, 0.08 * gain, 0.06));
+                break;
+            }
+            case 'flicker_buzz': for (let i = 0; i < 6; i++) this.burst(dest, 0.04 + Math.random() * 0.05, 120, 3, 0.18 * gain, 'bandpass', i * 0.09 + Math.random() * 0.04); break;
             case 'beep': { const c = this.ctx, t = c.currentTime; const o = c.createOscillator(); o.frequency.value = 1200; const g = c.createGain(); g.gain.setValueAtTime(0.08 * gain, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12); o.connect(g); g.connect(dest); o.start(t); o.stop(t + 0.15); break; }
         }
+    }
+
+    /** Single oscillator note with a pitch glide and an attack/decay envelope. */
+    private tone(dest: AudioNode, type: OscillatorType, f0: number, f1: number, t: number, dur: number, gain: number, attack = 0.01) {
+        const c = this.ctx, o = c.createOscillator(); o.type = type;
+        o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+        const g = c.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + attack); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+        o.connect(g); g.connect(dest); o.start(t); o.stop(t + dur + 0.05);
+    }
+
+    /** Filtered noise that rises and falls (breath, sob, air). */
+    private swell(dest: AudioNode, f: number, rise: number, fall: number, gain: number, delay = 0) {
+        const c = this.ctx, t = c.currentTime + delay;
+        const src = c.createBufferSource(); src.buffer = this.noise;
+        const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f; bp.Q.value = 0.8;
+        const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gain, t + rise); g.gain.exponentialRampToValueAtTime(0.0001, t + rise + fall);
+        src.connect(bp); bp.connect(g); g.connect(dest); src.start(t); src.stop(t + rise + fall + 0.05);
     }
 
     /** Wind + house drone + grandfather-clock tick in the hall. */

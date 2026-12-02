@@ -22,18 +22,18 @@ const F = (model: string, room: string, x: number, z: number, rot: number, o: Pa
 export const PLACEMENTS: Placement[] = [
     // F10 tenant room: narrow single bed, nightstand with lamp, wardrobe hiding the loose panel, the tenant's suitcase
     W('GothicCabinet_01', 'F10', 'W', 12.2, { fit: 1.1, id: 'wardrobe_tenant', movable: true }),
-    W('old_bed_frame', 'F10', 'E', 11.95, { fit: 1.85 }),
+    W('old_bed_frame', 'F10', 'E', 11.95, { fit: 1.85, id: 'bed_tenant' }),
     W('ClassicNightstand_01', 'F10', 'E', 11.08, { id: 'nightstand_tenant' }),
     F('vintage_suitcase', 'F10', 8.65, 12.3, 20, { fit: 0.7, noCollide: true }),
     W('fancy_picture_frame_01', 'F10', 'E', 11.95, { y: 1.5, fit: 0.5, noCollide: true }),
     // F11 guest room: resident 6 left in a hurry
-    W('GothicBed_01', 'F11', 'E', 11.75),
+    W('GothicBed_01', 'F11', 'E', 11.75, { id: 'bed_guest' }),
     W('ClassicNightstand_01', 'F11', 'N', 17.45, { id: 'nightstand_guest' }),
     W('GothicCabinet_01', 'F11', 'W', 11.75, { fit: 1.35, id: 'wardrobe_guest' }),
     F('vintage_suitcase', 'F11', 12.9, 12.25, -15, { fit: 0.7 }),
     F('dining_chair_02', 'F11', 13.7, 11.2, 160),
     // F3 master bedroom
-    W('GothicBed_01', 'F3', 'N', 16.4),
+    W('GothicBed_01', 'F3', 'N', 16.4, { id: 'bed_master' }),
     W('ClassicNightstand_01', 'F3', 'N', 17.5, { id: 'nightstand_master' }),
     W('ClassicNightstand_01', 'F3', 'N', 15.3),
     W('GothicCabinet_01', 'F3', 'W', 4.6, { fit: 1.35, id: 'wardrobe_master' }),
@@ -42,9 +42,9 @@ export const PLACEMENTS: Placement[] = [
     W('ornate_mirror_01', 'F3', 'S', 13.4, { y: 1.15, noCollide: true }),
     F('ArmChair_01', 'F3', 12.7, 0.9, 150),
     // F2 nursery: kept as if Ida still lives here
-    W('old_bed_frame', 'F2', 'N', 1.3, { fit: 1.7 }),
+    W('old_bed_frame', 'F2', 'N', 1.3, { fit: 1.7, id: 'bed_child' }),
     W('wooden_bookshelf_worn', 'F2', 'S', 1.2, { fit: 1.0 }),
-    F('Rockingchair_01', 'F2', 5.3, 3.5, -130),
+    F('Rockingchair_01', 'F2', 5.3, 3.5, -130, { id: 'rocking_child' }),
     F('rubber_duck_toy', 'F2', 2.25, 2.4, 40, { fit: 0.12, noCollide: true }),
     // F7 archive: filing cabinets of the residents
     W('drawer_cabinet', 'F7', 'N', 0.75, { fit: 0.85 }),
