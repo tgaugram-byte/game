@@ -39,6 +39,32 @@ All from [Poly Haven](https://polyhaven.com/models), licensed **CC0 1.0**. Conve
 | models/props/WoodenChair_01.glb | https://polyhaven.com/a/WoodenChair_01 |
 | models/props/WoodenTable_01.glb | https://polyhaven.com/a/WoodenTable_01 |
 | models/props/barrel_stove.glb | https://polyhaven.com/a/barrel_stove |
+| models/props/caged_hanging_light.glb | https://polyhaven.com/a/caged_hanging_light |
+| models/props/cardboard_box_01.glb | https://polyhaven.com/a/cardboard_box_01 |
+| models/props/cassette_player.glb | https://polyhaven.com/a/cassette_player |
+| models/props/desk_lamp_arm_01.glb | https://polyhaven.com/a/desk_lamp_arm_01 |
+| models/props/dining_chair_02.glb | https://polyhaven.com/a/dining_chair_02 |
+| models/props/dining_table.glb | https://polyhaven.com/a/dining_table |
+| models/props/drawer_cabinet.glb | https://polyhaven.com/a/drawer_cabinet |
+| models/props/electric_stove.glb | https://polyhaven.com/a/electric_stove |
+| models/props/fancy_picture_frame_01.glb | https://polyhaven.com/a/fancy_picture_frame_01 |
+| models/props/mantel_clock_01.glb | https://polyhaven.com/a/mantel_clock_01 |
+| models/props/metal_tool_chest.glb | https://polyhaven.com/a/metal_tool_chest |
+| models/props/old_bed_frame.glb | https://polyhaven.com/a/old_bed_frame |
+| models/props/ornate_mirror_01.glb | https://polyhaven.com/a/ornate_mirror_01 |
+| models/props/painted_wooden_cabinet.glb | https://polyhaven.com/a/painted_wooden_cabinet |
+| models/props/power_box_01.glb | https://polyhaven.com/a/power_box_01 |
+| models/props/rubber_duck_toy.glb | https://polyhaven.com/a/rubber_duck_toy |
+| models/props/side_table_01.glb | https://polyhaven.com/a/side_table_01 |
+| models/props/steel_frame_shelves_01.glb | https://polyhaven.com/a/steel_frame_shelves_01 |
+| models/props/vintage_cabinet_01.glb | https://polyhaven.com/a/vintage_cabinet_01 |
+| models/props/vintage_grandfather_clock_01.glb | https://polyhaven.com/a/vintage_grandfather_clock_01 |
+| models/props/vintage_oil_lamp.glb | https://polyhaven.com/a/vintage_oil_lamp |
+| models/props/vintage_radio_transceiver.glb | https://polyhaven.com/a/vintage_radio_transceiver |
+| models/props/vintage_suitcase.glb | https://polyhaven.com/a/vintage_suitcase |
+| models/props/wine_bottles_01.glb | https://polyhaven.com/a/wine_bottles_01 |
+| models/props/wooden_bookshelf_worn.glb | https://polyhaven.com/a/wooden_bookshelf_worn |
+| models/props/wooden_crate_01.glb | https://polyhaven.com/a/wooden_crate_01 |
 
 ## Audio
 
