@@ -1,0 +1,201 @@
+import * as pc from 'playcanvas';
+import type RAPIER from '@dimforge/rapier3d-compat';
+import type { Physics } from '../physics/Physics';
+import type { InputManager } from '../input/InputManager';
+import { roomAt, levelOfY, ROOMS } from '../level/LevelData';
+import { bus } from '../core/EventBus';
+
+/** Tuning from docs/ANIMATION_GUIDE.md section 1. */
+export const PLAYER = {
+    radius: 0.28, height: 1.75, crouchHeight: 1.15,
+    eye: 1.62, eyeCrouch: 1.0,
+    walk: 1.6, run: 3.4, crouch: 0.9,
+    accel: 8, accelRun: 6, decel: 10,
+    stride: { walk: 0.7, run: 1.1, crouch: 0.5 },
+    bob: { walk: [0.022, 0.012, 0.3], run: [0.045, 0.025, 0.8], crouch: [0.012, 0.008, 0.15] } as Record<string, [number, number, number]>,
+    staminaMax: 6, staminaRegen: 1.2, staminaMinToRun: 1.5
+};
+
+export class PlayerController {
+    readonly root = new pc.Entity('player');
+    readonly camera = new pc.Entity('camera');
+    readonly flashlight = new pc.Entity('flashlight');
+    private body!: RAPIER.RigidBody;
+    private collider!: RAPIER.Collider;
+    private cc!: RAPIER.KinematicCharacterController;
+    private yaw = 0; pitch = 0;
+    private vel = new pc.Vec3();
+    private vy = 0;
+    crouched = false;
+    private eyeH: number = PLAYER.eye;
+    private stepPhase = 0;
+    private stepDist = 0;
+    private lastStepSide = 1;
+    stamina = PLAYER.staminaMax;
+    private exhausted = false;
+    flashlightOn = true;
+    battery = 1;
+    bobAmount = 1;
+    roomId = '';
+    grounded = false;
+    speed = 0;
+    private tmp = new pc.Vec3();
+
+    constructor(private app: pc.AppBase, private physics: Physics, private input: InputManager, private quality: { flashShadowRes: number; flashShadowType: number }) {}
+
+    spawn(x: number, y: number, z: number, yaw: number) {
+        const R = this.physics.R;
+        this.body = this.physics.world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(x, y + PLAYER.height / 2, z));
+        this.collider = this.physics.world.createCollider(this.capsuleDesc(PLAYER.height), this.body);
+        this.cc = this.physics.world.createCharacterController(0.02);
+        this.cc.enableAutostep(0.22, 0.15, false);
+        this.cc.enableSnapToGround(0.35);
+        this.cc.setMaxSlopeClimbAngle(50 * Math.PI / 180);
+        this.cc.setMinSlopeSlideAngle(55 * Math.PI / 180);
+        this.cc.setSlideEnabled(true);
+        this.yaw = yaw;
+
+        this.app.root.addChild(this.root);
+        this.root.addChild(this.camera);
+        this.camera.addComponent('camera', {
+            fov: matchMedia('(pointer: coarse)').matches ? 70 : 75,
+            nearClip: 0.05, farClip: 120,
+            clearColor: new pc.Color(0.01, 0.012, 0.018)
+        });
+        this.camera.addChild(this.flashlight);
+        this.flashlight.setLocalPosition(0.18, -0.22, -0.1);
+        this.flashlight.setLocalEulerAngles(90 + 2, 0, 0); // spot lights point down -Y
+        this.flashlight.addComponent('light', {
+            type: 'spot', color: new pc.Color(1.0, 0.92, 0.8), intensity: 2.6, range: 15,
+            innerConeAngle: 14, outerConeAngle: 30, falloffMode: pc.LIGHTFALLOFF_INVERSESQUARED,
+            castShadows: true, shadowResolution: this.quality.flashShadowRes, shadowType: this.quality.flashShadowType,
+            shadowBias: 0.2, normalOffsetBias: 0.05
+        });
+        this.syncCamera(0);
+    }
+
+    private capsuleDesc(h: number) {
+        const R = this.physics.R;
+        return R.ColliderDesc.capsule(h / 2 - PLAYER.radius, PLAYER.radius);
+    }
+
+    teleport(x: number, y: number, z: number, yaw?: number, pitch?: number) {
+        this.body.setTranslation({ x, y: y + this.currentHeight() / 2 + 0.02, z }, true);
+        this.body.setNextKinematicTranslation({ x, y: y + this.currentHeight() / 2 + 0.02, z });
+        if (yaw !== undefined) this.yaw = yaw;
+        if (pitch !== undefined) this.pitch = pitch;
+        this.vy = 0; this.vel.set(0, 0, 0);
+    }
+
+    private currentHeight() { return this.crouched ? PLAYER.crouchHeight : PLAYER.height; }
+
+    get position() { const t = this.body.translation(); return new pc.Vec3(t.x, t.y - this.currentHeight() / 2, t.z); }
+
+    update(dt: number) {
+        const inp = this.input;
+        // --- look
+        const sens = 0.12 * inp.lookSensitivity;
+        this.yaw -= inp.look.x * sens;
+        this.pitch = pc.math.clamp(this.pitch - inp.look.y * sens, -85, 85);
+
+        // --- crouch toggle (stand only if there is head room)
+        if (inp.crouchToggle) this.setCrouch(!this.crouched);
+
+        // --- stamina / run
+        const wantsRun = inp.run && !this.crouched && inp.move.y > 0.3;
+        if (this.stamina < 0.05) this.exhausted = true;
+        if (this.exhausted && this.stamina > PLAYER.staminaMinToRun) this.exhausted = false;
+        const running = wantsRun && !this.exhausted;
+        this.stamina = pc.math.clamp(this.stamina + (running ? -dt : dt * PLAYER.staminaRegen * (this.crouched ? 1.3 : 1)), 0, PLAYER.staminaMax);
+
+        // --- horizontal velocity with acceleration
+        const maxSpeed = this.crouched ? PLAYER.crouch : running ? PLAYER.run : PLAYER.walk;
+        const fwd = new pc.Vec3(-Math.sin(this.yaw * pc.math.DEG_TO_RAD), 0, -Math.cos(this.yaw * pc.math.DEG_TO_RAD));
+        const right = new pc.Vec3(-fwd.z, 0, fwd.x);
+        const target = this.tmp.set(0, 0, 0).add(fwd.mulScalar(inp.move.y)).add(right.mulScalar(inp.move.x)).mulScalar(maxSpeed);
+        const accel = target.length() > this.vel.length() ? (running ? PLAYER.accelRun : PLAYER.accel) : PLAYER.decel;
+        const dv = target.clone().sub(this.vel);
+        const maxDv = accel * dt;
+        if (dv.length() > maxDv) dv.normalize().mulScalar(maxDv);
+        this.vel.add(dv);
+
+        // --- gravity + character controller
+        this.vy = this.grounded ? -0.5 : Math.max(this.vy - 9.81 * dt, -20);
+        const desired = { x: this.vel.x * dt, y: this.vy * dt, z: this.vel.z * dt };
+        this.cc.computeColliderMovement(this.collider, desired);
+        const mv = this.cc.computedMovement();
+        this.grounded = this.cc.computedGrounded();
+        const t = this.body.translation();
+        this.body.setNextKinematicTranslation({ x: t.x + mv.x, y: t.y + mv.y, z: t.z + mv.z });
+        const moved = Math.hypot(mv.x, mv.z);
+        this.speed = dt > 0 ? moved / dt : 0;
+
+        // --- footsteps (stride based) & bob phase
+        const mode = this.crouched ? 'crouch' : running ? 'run' : 'walk';
+        if (this.grounded && moved > 1e-4) {
+            this.stepDist += moved;
+            this.stepPhase += moved / PLAYER.stride[mode] * Math.PI;
+            if (this.stepDist >= PLAYER.stride[mode]) {
+                this.stepDist = 0;
+                this.lastStepSide *= -1;
+                const p = this.position;
+                const room = roomAt(levelOfY(p.y + 0.1), p.x, p.z);
+                bus.emit('player:footstep', { pos: [p.x, p.y, p.z], mode, surface: room?.surface ?? 'wood', side: this.lastStepSide });
+            }
+        } else {
+            this.stepPhase *= Math.max(0, 1 - dt * 6);
+        }
+
+        // --- flashlight
+        if (inp.flashlightToggle) {
+            this.flashlightOn = !this.flashlightOn;
+            bus.emit('player:flashlight', { on: this.flashlightOn });
+        }
+        if (this.flashlightOn) this.battery = Math.max(0, this.battery - dt / 1800);
+        const fl = this.flashlight.light!;
+        fl.enabled = this.flashlightOn && this.battery > 0;
+        fl.intensity = 2.6 * (this.battery < 0.15 ? (0.6 + 0.4 * Math.random()) : 1);
+
+        // --- room tracking
+        const p = this.position;
+        const room = roomAt(levelOfY(p.y + 0.1), p.x, p.z);
+        if (room && room.id !== this.roomId) { this.roomId = room.id; bus.emit('player:room', { id: room.id }); }
+
+        this.syncCamera(dt, mode);
+    }
+
+    setCrouch(c: boolean) {
+        if (c === this.crouched) return;
+        if (!c) {
+            const t = this.body.translation();
+            const head = this.physics.ray({ x: t.x, y: t.y + PLAYER.crouchHeight / 2 - 0.05, z: t.z }, { x: 0, y: 1, z: 0 }, PLAYER.height - PLAYER.crouchHeight + 0.1, this.collider);
+            if (head !== null) return; // no head room
+        }
+        const t = this.body.translation();
+        const oldH = this.currentHeight();
+        this.crouched = c;
+        const newH = this.currentHeight();
+        this.physics.world.removeCollider(this.collider, false);
+        this.collider = this.physics.world.createCollider(this.capsuleDesc(newH), this.body);
+        const ny = t.y - oldH / 2 + newH / 2;
+        this.body.setTranslation({ x: t.x, y: ny, z: t.z }, true);
+        this.body.setNextKinematicTranslation({ x: t.x, y: ny, z: t.z });
+    }
+
+    private syncCamera(dt: number, mode = 'walk') {
+        const targetEye = this.crouched ? PLAYER.eyeCrouch : PLAYER.eye;
+        this.eyeH += (targetEye - this.eyeH) * Math.min(1, dt * 8);
+        const p = this.position;
+        const [bv, bh, br] = PLAYER.bob[mode] ?? PLAYER.bob.walk;
+        const amt = this.bobAmount * Math.min(1, this.speed / 1.2);
+        const bobY = -Math.abs(Math.sin(this.stepPhase)) * bv * amt + bv * amt * 0.5;
+        const bobX = Math.sin(this.stepPhase) * bh * amt;
+        const roll = Math.sin(this.stepPhase) * br * amt;
+        this.root.setPosition(p.x, p.y, p.z);
+        this.root.setEulerAngles(0, this.yaw, 0);
+        this.camera.setLocalPosition(bobX, this.eyeH + bobY, 0);
+        this.camera.setLocalEulerAngles(this.pitch, 0, roll);
+    }
+
+    roomName() { return ROOMS.find(r => r.id === this.roomId)?.name ?? ''; }
+}
