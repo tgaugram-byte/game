@@ -4,6 +4,14 @@ export interface GameEvents {
     'player:flashlight': { on: boolean };
     'player:room': { id: string };
     'game:pause': { paused: boolean };
+    /** Any sound the enemy may hear. radius = audible distance in metres without obstacles. */
+    'noise': { pos: [number, number, number]; radius: number; source: string };
+    'door:state': { id: string; open: boolean; pos: [number, number, number]; speed: 'slow' | 'normal' | 'fast' };
+    'door:locked': { id: string; pos: [number, number, number] };
+    'sfx': { name: string; pos?: [number, number, number]; gain?: number };
+    'enemy:state': { state: string };
+    'player:caught': {};
+    'toast': { text: string; ms?: number };
 }
 type Handler<T> = (payload: T) => void;
 

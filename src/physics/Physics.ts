@@ -32,6 +32,13 @@ export class Physics {
         return hit ? hit.timeOfImpact : null;
     }
 
+    /** Kinematic box (door leaves, movable furniture). Pose is driven by the owner each frame. */
+    createKinematicBox(hx: number, hy: number, hz: number) {
+        const body = this.world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased());
+        const collider = this.world.createCollider(RAPIER.ColliderDesc.cuboid(hx, hy, hz), body);
+        return { body, collider };
+    }
+
     step(dt: number) {
         this.world.timestep = dt;
         this.world.step();

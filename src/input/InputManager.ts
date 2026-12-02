@@ -6,6 +6,7 @@ export class InputManager {
     crouchToggle = false;           // edge
     flashlightToggle = false;       // edge
     pauseToggle = false;            // edge
+    interact = false;               // edge
     touchMove = { x: 0, y: 0 };
     touchRun = false;
     private keys = new Set<string>();
@@ -19,10 +20,12 @@ export class InputManager {
             if (e.code === 'KeyC' || e.code === 'ControlLeft') this.crouchToggle = true;
             if (e.code === 'KeyF') this.flashlightToggle = true;
             if (e.code === 'Escape' || e.code === 'KeyP') this.pauseToggle = true;
+            if (e.code === 'KeyE') this.interact = true;
         });
         window.addEventListener('keyup', e => this.keys.delete(e.code));
         window.addEventListener('blur', () => this.keys.clear());
         document.addEventListener('pointerlockchange', () => { this.pointerLocked = document.pointerLockElement === this.canvas; });
+        window.addEventListener('mousedown', e => { if (this.pointerLocked && e.button === 0) this.interact = true; });
         window.addEventListener('mousemove', e => {
             if (!this.pointerLocked) return;
             this.look.x += e.movementX * 0.9;
@@ -48,6 +51,6 @@ export class InputManager {
 
     endFrame() {
         this.look.x = 0; this.look.y = 0;
-        this.crouchToggle = false; this.flashlightToggle = false; this.pauseToggle = false;
+        this.crouchToggle = false; this.flashlightToggle = false; this.pauseToggle = false; this.interact = false;
     }
 }

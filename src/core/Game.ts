@@ -10,6 +10,13 @@ import { MobileControls } from '../ui/MobileControls';
 import { LoadingScreen, PauseMenu } from '../ui/Screens';
 import { QUALITY, isTouch, loadSettings, saveSettings, type Settings } from './GameConfig';
 import { bus } from './EventBus';
+import { DoorSystem } from '../world/Doors';
+import { InteractionSystem } from '../world/Interaction';
+import { PropSystem } from '../world/Props';
+import { AudioManager } from '../audio/AudioManager';
+import { Hud } from '../ui/Hud';
+import { Story } from '../game/Story';
+import { ROOMS } from '../level/LevelData';
 
 export class Game {
     app!: pc.AppBase;
@@ -25,6 +32,13 @@ export class Game {
     private acc = 0;
     private fps = 0; private fpsT = 0; private fpsN = 0;
     stats = { triangles: 0, drawCalls: 0, colliders: 0 };
+    doors!: DoorSystem;
+    ix!: InteractionSystem;
+    props!: PropSystem;
+    audio = new AudioManager();
+    hud!: Hud;
+    story!: Story;
+    private flicker: { light: pc.LightComponent; base: number; bulb: pc.StandardMaterial; t: number }[] = [];
 
     constructor(private canvas: HTMLCanvasElement) {
         this.input = new InputManager(canvas);
@@ -39,13 +53,28 @@ export class Game {
             loading.progress(0.1);
             const q = QUALITY[this.settings.quality];
             const lib = new MaterialLibrary(this.app, './assets/', q.anisotropy);
-            await lib.load(f => loading.progress(0.1 + f * 0.8));
+            await lib.load(f => loading.progress(0.1 + f * 0.6));
             this.buildWorld(lib);
+            this.props = new PropSystem(this.app, this.physics);
+            await this.props.load('./assets/', f => loading.progress(0.7 + f * 0.28));
+            this.doors = new DoorSystem(this.app, this.physics, lib);
+            this.doors.build();
+            this.ix = new InteractionSystem(this.physics);
             loading.progress(1);
             this.app.start();
             (window as any).__game = this;
             (window as any).__ready = true;
+            const cont = Story.hasSave() && !new URLSearchParams(location.search).has('new');
             await loading.waitForTap();
+            this.audio.start();
+            this.hud = new Hud(this.ui, isTouch());
+            this.hud.onAct = () => { this.input.interact = true; };
+            this.story = new Story(this.app, this.doors, this.ix, this.props, this.physics, this.hud,
+                () => this.player.position, () => this.player.crouched, () => this.input.run);
+            this.story.init(cont);
+            bus.on('player:room', e => { const r = ROOMS.find(x => x.id === e.id); if (r) this.audio.setAcoustic(r.acoustic); });
+            bus.on('player:footstep', e => bus.emit('noise', { pos: e.pos, radius: e.mode === 'run' ? 14 : e.mode === 'crouch' ? 1.5 : (e.surface === 'wood_creaky' ? 8 : 5), source: 'step' }));
+            this.hud.toast(cont ? `Ночь ${this.story.night}. Продолжение.` : 'Ночь 1. Дверь заперта снаружи.', 4000);
             if (isTouch()) {
                 void document.documentElement.requestFullscreen?.().then(() => (screen.orientation as any)?.lock?.('landscape').catch(() => undefined)).catch(() => undefined);
             } else this.input.requestPointerLock();
@@ -75,7 +104,7 @@ export class Game {
         this.app = app;
 
         const scene = app.scene;
-        scene.ambientLight = new pc.Color(0.045, 0.05, 0.065);
+        scene.ambientLight = new pc.Color(0.028, 0.032, 0.046);
         scene.clusteredLightingEnabled = true;
         scene.lighting.shadowsEnabled = true;
         scene.lighting.cookiesEnabled = false;
@@ -96,32 +125,8 @@ export class Game {
         this.stats.triangles = mb.triangleCount;
         this.stats.colliders = arch.colliders.length;
 
-        for (const l of arch.lights) {
-            const e = new pc.Entity('lamp');
-            e.setPosition(l.pos[0], l.pos[1], l.pos[2]);
-            e.addComponent('light', {
-                type: 'omni', color: new pc.Color(...l.color), intensity: l.intensity, range: l.range,
-                falloffMode: pc.LIGHTFALLOFF_INVERSESQUARED, castShadows: false
-            });
-            this.app.root.addChild(e);
-            // visible bulb
-            const bulb = new pc.Entity('bulb');
-            const m = new pc.StandardMaterial();
-            m.emissive = new pc.Color(l.color[0], l.color[1] * 0.95, l.color[2] * 0.85); m.emissiveIntensity = 2.5; m.diffuse = new pc.Color(0, 0, 0); m.update();
-            bulb.addComponent('render', { type: 'sphere', material: m, castShadows: false });
-            bulb.setLocalScale(0.07, 0.09, 0.07);
-            e.addChild(bulb);
-        }
-        // Moonlight (cool, low). Shadowed on high/ultra so it only enters through windows.
+        this.buildLights(arch.lights);
         const q = QUALITY[this.settings.quality];
-        const moon = new pc.Entity('moon');
-        moon.addComponent('light', {
-            type: 'directional', color: new pc.Color(0.56, 0.65, 0.78), intensity: q.moonShadows ? 0.35 : 0.0,
-            castShadows: q.moonShadows, shadowResolution: 2048, shadowDistance: 30, numCascades: 1, shadowBias: 0.3, normalOffsetBias: 0.05
-        });
-        moon.setEulerAngles(38, 35, 0);
-        this.app.root.addChild(moon);
-
         // Player
         this.player = new PlayerController(this.app, this.physics, this.input, q);
         this.player.spawn(PLAYER_START.x, LEVELS[PLAYER_START.level].y, PLAYER_START.z, PLAYER_START.yaw);
@@ -141,6 +146,86 @@ export class Game {
         (window as any).__started = true;
 
         this.app.on('update', (dt: number) => this.update(dt));
+    }
+
+    /** Cozy-but-scary lighting: warm 2700K pools with shades, cold moon through windows, flicker in the bad wiring. */
+    private buildLights(lights: { pos: [number, number, number]; color: [number, number, number]; intensity: number; range: number; room: string }[]) {
+        const q = QUALITY[this.settings.quality];
+        const hi = this.settings.quality === 'high' || this.settings.quality === 'ultra';
+        const shadowRooms = new Set(['G2', 'G8', 'F10', 'F3']);
+        const flickerRooms = new Set(['F6', 'B1', 'B4']);
+        const shadeMat = new pc.StandardMaterial(); shadeMat.diffuse = new pc.Color(0.35, 0.22, 0.12); shadeMat.emissive = new pc.Color(1.0, 0.62, 0.3); shadeMat.emissiveIntensity = 0.6; shadeMat.cull = pc.CULLFACE_NONE; shadeMat.update();
+        const poleMat = new pc.StandardMaterial(); poleMat.diffuse = new pc.Color(0.18, 0.13, 0.09); poleMat.gloss = 0.5; poleMat.update();
+        for (const l of lights) {
+            const e = new pc.Entity('lamp_' + l.room);
+            e.setPosition(l.pos[0], l.pos[1], l.pos[2]);
+            const shadows = hi && shadowRooms.has(l.room);
+            e.addComponent('light', {
+                type: 'omni', color: new pc.Color(...l.color), intensity: l.intensity * 1.25, range: l.range,
+                falloffMode: pc.LIGHTFALLOFF_INVERSESQUARED, castShadows: shadows, shadowResolution: 512, shadowBias: 0.25, normalOffsetBias: 0.06
+            });
+            this.app.root.addChild(e);
+            const bulbMat = new pc.StandardMaterial();
+            bulbMat.emissive = new pc.Color(l.color[0], l.color[1] * 0.95, l.color[2] * 0.85); bulbMat.emissiveIntensity = 3; bulbMat.diffuse = new pc.Color(0, 0, 0); bulbMat.update();
+            const bulb = new pc.Entity('bulb');
+            bulb.addComponent('render', { type: 'sphere', material: bulbMat, castShadows: false });
+            bulb.setLocalScale(0.07, 0.09, 0.07);
+            e.addChild(bulb);
+            const room = ROOMS.find(r => r.id === l.room)!;
+            const standing = (room.lamp?.height ?? 9) < 1.6;
+            if (flickerRooms.has(l.room)) {
+                // bare bulb on a cord
+                const cord = new pc.Entity('cord'); cord.addComponent('render', { type: 'cylinder', material: poleMat, castShadows: false });
+                cord.setLocalScale(0.008, 0.45, 0.008); cord.setLocalPosition(0, 0.27, 0); e.addChild(cord);
+                this.flicker.push({ light: e.light!, base: l.intensity * 1.25, bulb: bulbMat, t: Math.random() * 10 });
+            } else {
+                // fabric shade (open cone) - warm glow through cloth
+                const shade = new pc.Entity('shade'); shade.addComponent('render', { type: 'cone', material: shadeMat, castShadows: false });
+                shade.setLocalScale(standing ? 0.36 : 0.42, 0.24, standing ? 0.36 : 0.42); shade.setLocalPosition(0, 0.05, 0); e.addChild(shade);
+                if (standing) {
+                    const pole = new pc.Entity('pole'); pole.addComponent('render', { type: 'cylinder', material: poleMat });
+                    const h = l.pos[1] - (room.level === 'F' ? 3.05 : room.level === 'B' ? -2.5 : 0);
+                    pole.setLocalScale(0.025, h, 0.025); pole.setLocalPosition(0, -h / 2, 0); e.addChild(pole);
+                    const foot = new pc.Entity('foot'); foot.addComponent('render', { type: 'cylinder', material: poleMat });
+                    foot.setLocalScale(0.26, 0.02, 0.26); foot.setLocalPosition(0, -h + 0.01, 0); e.addChild(foot);
+                } else {
+                    const cord = new pc.Entity('cord'); cord.addComponent('render', { type: 'cylinder', material: poleMat, castShadows: false });
+                    cord.setLocalScale(0.01, 0.35, 0.01); cord.setLocalPosition(0, 0.3, 0); e.addChild(cord);
+                }
+            }
+        }
+        // Moonlight: one shadowed directional on high/ultra; elsewhere narrow cold spots behind every window.
+        const moonCol = new pc.Color(0.5, 0.6, 0.78);
+        if (q.moonShadows) {
+            const moon = new pc.Entity('moon');
+            moon.addComponent('light', { type: 'directional', color: moonCol, intensity: 0.42, castShadows: true, shadowResolution: 2048, shadowDistance: 30, numCascades: 1, shadowBias: 0.3, normalOffsetBias: 0.05 });
+            moon.setEulerAngles(40, 35, 0);
+            this.app.root.addChild(moon);
+        } else {
+            import('../level/LevelData').then(({ OPENINGS, LEVELS }) => {
+                for (const o of OPENINGS) {
+                    if (o.kind !== 'window') continue;
+                    const y = LEVELS[o.level].y + (o.sill ?? 0) + o.h;
+                    const out = o.axis === 'h' ? (o.at < 1 ? -1 : 1) : (o.at < 1 ? -1 : 1);
+                    const e = new pc.Entity('moonspot');
+                    if (o.axis === 'h') e.setPosition(o.c, y + 0.6, o.at + out * 1.2); else e.setPosition(o.at + out * 1.2, y + 0.6, o.c);
+                    e.addComponent('light', { type: 'spot', color: moonCol, intensity: 0.9, range: 6, innerConeAngle: 10, outerConeAngle: 28, castShadows: false, falloffMode: pc.LIGHTFALLOFF_INVERSESQUARED });
+                    const target = o.axis === 'h' ? new pc.Vec3(o.c, LEVELS[o.level].y, o.at - out * 2.2) : new pc.Vec3(o.at - out * 2.2, LEVELS[o.level].y, o.c);
+                    e.lookAt(target); e.rotateLocal(-90, 0, 0);
+                    this.app.root.addChild(e);
+                }
+            });
+        }
+        // film grain
+        const grain = document.createElement('div'); grain.className = 'grain'; this.ui.appendChild(grain);
+        const cv = document.createElement('canvas'); cv.width = cv.height = 96; const g2 = cv.getContext('2d')!;
+        const frames: string[] = [];
+        for (let f = 0; f < 6; f++) {
+            const img = g2.createImageData(96, 96);
+            for (let i = 0; i < img.data.length; i += 4) { const v = Math.random() * 255; img.data[i] = img.data[i + 1] = img.data[i + 2] = v; img.data[i + 3] = 255; }
+            g2.putImageData(img, 0, 0); frames.push(cv.toDataURL());
+        }
+        let fi = 0; setInterval(() => { grain.style.backgroundImage = `url(${frames[fi = (fi + 1) % frames.length]})`; }, 90);
     }
 
     applySettings(s: Settings) {
@@ -176,6 +261,22 @@ export class Game {
             first = false;
         }
         this.mobile?.setState({ crouched: this.player.crouched, light: this.player.flashlightOn });
+        this.doors.update(Math.min(rawDt, 0.05));
+        this.story?.update(Math.min(rawDt, 0.05));
+        for (const f of this.flicker) {
+            f.t += rawDt;
+            const n = Math.sin(f.t * 13.1) * Math.sin(f.t * 7.3) * Math.sin(f.t * 2.1);
+            const out = n > 0.55 ? 0.15 : 1 - Math.max(0, n) * 0.4;
+            f.light.intensity = f.base * out; f.bulb.emissiveIntensity = 3 * out; f.bulb.update();
+        }
+        const cam = this.player.camera;
+        const cp = cam.getPosition(), fw = cam.forward;
+        this.audio.setListener(cp, fw);
+        if (this.hud && !this.hud.noteOpen) {
+            const it = this.ix.update(cp, fw);
+            this.hud.setPrompt(it ? it.label() : null);
+            if (this.input.interact && it) it.act();
+        } else if (this.hud && this.input.interact) this.hud.closeNote();
         this.input.endFrame();
         this.fpsT += rawDt; this.fpsN++;
         if (this.fpsT >= 0.5) { this.fps = this.fpsN / this.fpsT; this.fpsT = 0; this.fpsN = 0; }

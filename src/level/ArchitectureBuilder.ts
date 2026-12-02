@@ -100,12 +100,14 @@ export class ArchitectureBuilder {
                     const mid = (s0 + s1) / 2;
                     const op = ops.find(o => mid > o.c - o.w / 2 && mid < o.c + o.w / 2);
                     const [matA, matB] = this.sideMaterials(level, line.axis, line.at, mid, t);
+                    const nearOp = (x: number) => ops.some(o => Math.abs(x - (o.c - o.w / 2)) < 1e-4 || Math.abs(x - (o.c + o.w / 2)) < 1e-4);
+                    const caps = { start: nearOp(s0), end: nearOp(s1) };
                     if (!op) {
-                        this.wallPiece(line.axis, line.at, t, s0, s1, y0, y1, matA, matB);
+                        this.wallPiece(line.axis, line.at, t, s0, s1, y0, y1, matA, matB, caps);
                     } else {
                         const top = y0 + (op.sill ?? 0) + op.h;
-                        this.wallPiece(line.axis, line.at, t, s0, s1, top, y1, matA, matB);
-                        if (op.sill) this.wallPiece(line.axis, line.at, t, s0, s1, y0, y0 + op.sill, matA, matB);
+                        this.wallPiece(line.axis, line.at, t, s0, s1, top, y1, matA, matB, { start: false, end: false }, true);
+                        if (op.sill) this.wallPiece(line.axis, line.at, t, s0, s1, y0, y0 + op.sill, matA, matB, { start: false, end: false }, false, true);
                     }
                 }
             }
@@ -123,14 +125,17 @@ export class ArchitectureBuilder {
         return [pick(-1), pick(1)];
     }
 
-    private wallPiece(axis: WallAxis, at: number, t: number, s0: number, s1: number, y0: number, y1: number, neg: string, pos: string) {
+    private wallPiece(axis: WallAxis, at: number, t: number, s0: number, s1: number, y0: number, y1: number, neg: string, pos: string,
+        caps = { start: false, end: false }, bottomVisible = false, topVisible = false) {
         if (y1 - y0 < EPS) return;
         this.wallCount++;
+        const capS = caps.start ? neg : null, capE = caps.end ? neg : null;
+        const top = topVisible ? neg : null, bot = bottomVisible ? neg : null;
         if (axis === 'h') {
-            this.mb.box([s0, y0, at - t / 2], [s1, y1, at + t / 2], { nz: neg, pz: pos, px: neg, nx: neg, py: neg, ny: neg });
+            this.mb.box([s0, y0, at - t / 2], [s1, y1, at + t / 2], { nz: neg, pz: pos, px: capE, nx: capS, py: top, ny: bot });
             this.colliders.push({ center: [(s0 + s1) / 2, (y0 + y1) / 2, at], half: [(s1 - s0) / 2, (y1 - y0) / 2, t / 2] });
         } else {
-            this.mb.box([at - t / 2, y0, s0], [at + t / 2, y1, s1], { nx: neg, px: pos, pz: neg, nz: neg, py: neg, ny: neg });
+            this.mb.box([at - t / 2, y0, s0], [at + t / 2, y1, s1], { nx: neg, px: pos, pz: capE, nz: capS, py: top, ny: bot });
             this.colliders.push({ center: [at, (y0 + y1) / 2, (s0 + s1) / 2], half: [t / 2, (y1 - y0) / 2, (s1 - s0) / 2] });
         }
     }
@@ -165,7 +170,7 @@ export class ArchitectureBuilder {
         }
         // Door casings on both faces
         for (const side of [-1, 1]) {
-            const c0 = side < 0 ? -t / 2 - proud : t / 2, c1 = side < 0 ? -t / 2 : t / 2 + proud;
+            const c0 = side < 0 ? -t / 2 - proud : t / 2 + 0.002, c1 = side < 0 ? -t / 2 - 0.002 : t / 2 + proud;
             this.wbox(o, a0 - cw, a0, y, top + cw, c0, c1, TRIM);
             this.wbox(o, a1, a1 + cw, y, top + cw, c0, c1, TRIM);
             this.wbox(o, a0 - cw, a1 + cw, top, top + cw, c0, c1, TRIM);
@@ -176,19 +181,6 @@ export class ArchitectureBuilder {
         this.wbox(o, a0, a1, top - 0.02, top, -t / 2, t / 2, TRIM);
         // Threshold
         this.wbox(o, a0, a1, y, y + 0.015, -t / 2, t / 2, 'wood_dark');
-        // Closed leaves for doors that start locked (door system takes over in stage 6).
-        if (o.locked) {
-            const lt = o.kind === 'front' ? 0.06 : 0.04;
-            this.wbox(o, a0 + 0.02, a1 - 0.02, y + 0.015, top - 0.02, -lt / 2, lt / 2, o.kind === 'front' ? 'wood_dark' : TRIM, true);
-            // panels for depth
-            const pw = (o.w - 0.2) / 2;
-            for (const s of [-1, 1]) for (const k of [0, 1]) {
-                const pz = s * (lt / 2 + 0.008);
-                const pa = a0 + 0.08 + k * (pw + 0.04);
-                this.wbox(o, pa, pa + pw - 0.04, y + 0.25, y + 0.25 + (o.h - 0.55) * 0.45, Math.min(pz, pz - 0.006 * s), Math.max(pz, pz - 0.006 * s), 'wood_dark');
-                this.wbox(o, pa, pa + pw - 0.04, y + 0.35 + (o.h - 0.55) * 0.5, top - 0.2, Math.min(pz, pz - 0.006 * s), Math.max(pz, pz - 0.006 * s), 'wood_dark');
-            }
-        }
     }
 
     // --------------------------------------------------------- floors/ceilings
@@ -238,7 +230,7 @@ export class ArchitectureBuilder {
             const s0 = e.from + half(e.axis === 'h' ? 'v' : 'h', e.from), s1 = e.to - half(e.axis === 'h' ? 'v' : 'h', e.to);
             let segs: [number, number][] = [[s0, s1]];
             for (const [d0, d1] of doors) segs = segs.flatMap(([a, b]) => (d1 <= a || d0 >= b) ? [[a, b] as [number, number]] : ([[a, d0], [d1, b]] as [number, number][]).filter(([p, q]) => q - p > 0.02));
-            const c0 = Math.min(face, face + e.inward * skD), c1 = Math.max(face, face + e.inward * skD);
+            const f1 = face + e.inward * 0.002; const c0 = Math.min(f1, f1 + e.inward * skD), c1 = Math.max(f1, f1 + e.inward * skD);
             for (const [a, b] of segs) {
                 if (skH > 0) {
                     const min: V3 = e.axis === 'h' ? [a, y0, c0] : [c0, y0, a];
@@ -247,7 +239,7 @@ export class ArchitectureBuilder {
                 }
             }
             if (coH > 0) {
-                const k0 = Math.min(face, face + e.inward * 0.05), k1 = Math.max(face, face + e.inward * 0.05);
+                const f2 = face + e.inward * 0.002; const k0 = Math.min(f2, f2 + e.inward * 0.05), k1 = Math.max(f2, f2 + e.inward * 0.05);
                 const min: V3 = e.axis === 'h' ? [s0, y1 - coH, k0] : [k0, y1 - coH, s0];
                 const max: V3 = e.axis === 'h' ? [s1, y1, k1] : [k1, y1, s1];
                 this.mb.boxAll(min, max, r.ceiling);

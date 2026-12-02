@@ -49,3 +49,19 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ink); 
 .mrow { display: flex; align-items: center; gap: 12px; font-size: 12px; letter-spacing: 0.15em; text-transform: uppercase; min-width: 240px; justify-content: space-between; }
 .mrow input[type=range] { width: 120px; accent-color: var(--blood); }
 .mrow select { background: var(--ink); color: var(--paper); border: 1px solid rgba(217,210,195,0.3); padding: 4px; }
+
+/* HUD */
+.hud-prompt { position: absolute; left: 50%; top: calc(50% + 26px); transform: translateX(-50%); font-size: 13px; letter-spacing: 0.12em; color: var(--paper); text-shadow: 0 1px 4px #000; opacity: 0; transition: opacity 0.15s; pointer-events: none; white-space: nowrap; }
+.hud-toast { position: absolute; left: 50%; bottom: 18%; transform: translateX(-50%); max-width: 80vw; text-align: center; font-family: var(--serif); font-size: clamp(15px, 2.4vw, 20px); color: var(--paper); text-shadow: 0 2px 6px #000; opacity: 0; transition: opacity 0.6s; pointer-events: none; }
+.hud-obj { position: absolute; left: calc(env(safe-area-inset-left, 0px) + 16px); top: calc(env(safe-area-inset-top, 0px) + 12px); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--paper-dim); pointer-events: none; max-width: 40vw; }
+.hud-inv { position: absolute; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 10px); transform: translateX(-50%); display: flex; gap: 8px; pointer-events: none; }
+.hud-inv span { font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; padding: 4px 8px; border: 1px solid rgba(217,210,195,0.25); background: rgba(14,13,12,0.45); }
+.act-btn { position: absolute; right: calc(env(safe-area-inset-right, 0px) + 170px); bottom: calc(env(safe-area-inset-bottom, 0px) + 96px); width: 84px; height: 84px; z-index: 7; font-size: 11px; background: rgba(122,36,32,0.45); border-color: rgba(217,210,195,0.6); }
+.act-btn.hidden { display: none; }
+.note { position: absolute; inset: 0; background: rgba(5,4,3,0.78); display: flex; align-items: center; justify-content: center; z-index: 25; }
+.note.hidden { display: none; }
+.note .paper { width: min(560px, 86vw); max-height: 80vh; overflow: auto; background: #d8cfbb; color: #2a2118; padding: 28px 30px; box-shadow: 0 10px 40px rgba(0,0,0,0.7); font-family: var(--serif); font-size: 18px; line-height: 1.5; transform: rotate(-0.6deg); }
+.note h3 { margin: 0 0 12px; font-weight: 600; letter-spacing: 0.08em; }
+.note .close { margin-top: 18px; font: 11px var(--sans); letter-spacing: 0.2em; text-transform: uppercase; color: #6b5d4a; }
+.fade { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; z-index: 22; }
+.grain { position: absolute; inset: -50%; pointer-events: none; opacity: 0.07; mix-blend-mode: overlay; z-index: 3; background-size: 160px 160px; }

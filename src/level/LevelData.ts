@@ -30,7 +30,7 @@ export interface Room extends Rect {
 
 /** 'h' = wall line at constant z (runs along X); 'v' = wall line at constant x (runs along Z). */
 export type WallAxis = 'h' | 'v';
-export type OpeningKind = 'door' | 'double' | 'arch' | 'front' | 'window' | 'low_door';
+export type OpeningKind = 'door' | 'double' | 'arch' | 'front' | 'window' | 'low_door' | 'secret';
 
 export interface Opening {
     id: string;
@@ -139,6 +139,8 @@ export const OPENINGS: Opening[] = [
     { id: 'door_boxroom', level: 'F', axis: 'h', at: 10.5, c: 3, w: 0.8, h: DH, kind: 'door', rooms: ['F6', 'F9'] },
     { id: 'door_tenant', level: 'F', axis: 'h', at: 10.5, c: 9, w: D, h: DH, kind: 'door', rooms: ['F6', 'F10'], locked: true },
     { id: 'door_guest', level: 'F', axis: 'h', at: 10.5, c: 15, w: D, h: DH, kind: 'door', rooms: ['F6', 'F11'] },
+    // Loose back panel of the tenant's wardrobe (tutorial escape route, docs/LEVEL_DESIGN.md section 7).
+    { id: 'passage_wardrobe', level: 'F', axis: 'v', at: 7, c: 11.9, w: 0.7, h: 1.8, kind: 'secret', rooms: ['F9', 'F10'], locked: true },
     { id: 'win_nursery_n', level: 'F', axis: 'h', at: 0, c: 3.5, w: 1.3, h: 1.4, sill: 0.8, kind: 'window', rooms: ['F2', 'outside'] },
     { id: 'win_nursery_w', level: 'F', axis: 'v', at: 0, c: 2.5, w: 1.1, h: 1.4, sill: 0.8, kind: 'window', rooms: ['F2', 'outside'] },
     { id: 'win_hall_f', level: 'F', axis: 'h', at: 0, c: 8.75, w: 1.2, h: 1.5, sill: 0.8, kind: 'window', rooms: ['F1', 'outside'] },
