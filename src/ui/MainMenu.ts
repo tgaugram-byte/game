@@ -71,11 +71,15 @@ export class MainMenu {
           <label class="mm-row"><span>Чувствительность</span><input type="range" min="0.3" max="2.5" step="0.05" value="${s.sensitivity}" data-s="sensitivity"></label>
           <label class="mm-row"><span>Громкость</span><input type="range" min="0" max="1" step="0.05" value="${s.volume ?? 0.9}" data-s="volume"></label>
           <label class="mm-row"><span>Покачивание камеры</span><input type="range" min="0" max="1" step="0.1" value="${s.bob}" data-s="bob"></label>
+          <label class="mm-row"><span>Управление для телефона</span><select data-s="touch">${[['auto', 'Авто'], ['on', 'Включено'], ['off', 'Выключено']].map(([v, t]) => `<option value="${v}" ${v === s.touch ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+          <label class="mm-row"><span>Размер кнопок</span><input type="range" min="0.7" max="1.5" step="0.05" value="${s.btnScale}" data-s="btnScale"></label>
+          <label class="mm-row"><span>Прозрачность кнопок</span><input type="range" min="0.3" max="1" step="0.05" value="${s.btnOpacity}" data-s="btnOpacity"></label>
+          <p class="mm-note">Расположение кнопок настраивается в игре: Пауза, затем «Расположение кнопок».</p>
           <p class="mm-note">Смена качества графики перезапускает игру. Прогресс сохраняется.</p>`);
         this.panel.querySelectorAll<HTMLInputElement | HTMLSelectElement>('[data-s]').forEach(inp => {
             inp.addEventListener(inp.tagName === 'SELECT' ? 'change' : 'input', () => {
                 const k = inp.dataset.s as keyof Settings;
-                this.settings = { ...this.settings, [k]: inp.tagName === 'SELECT' ? inp.value : +inp.value } as Settings;
+                this.settings = { ...this.settings, [k]: inp.tagName === 'SELECT' ? inp.value : +inp.value } as unknown as Settings;
                 this.onSettings(this.settings);
             });
         });

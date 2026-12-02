@@ -7,6 +7,7 @@ import { ArchitectureBuilder, type LightSpec } from '../level/ArchitectureBuilde
 import { LEVELS, PLAYER_START } from '../level/LevelData';
 import { PlayerController } from '../player/PlayerController';
 import { MobileControls } from '../ui/MobileControls';
+import { Inventory } from '../ui/Inventory';
 import { LoadingScreen, PauseMenu } from '../ui/Screens';
 import { QUALITY, isTouch, loadSettings, saveSettings, type Settings } from './GameConfig';
 import { bus } from './EventBus';
@@ -34,6 +35,9 @@ export class Game {
     paused = false;
     private ui = document.getElementById('ui')!;
     private mobile?: MobileControls;
+    private inventory?: Inventory;
+    private touchSeen = false;
+    private editingLayout = false;
     private pause!: PauseMenu;
     private debugEl?: HTMLElement;
     private acc = 0;
@@ -202,21 +206,14 @@ export class Game {
         // UI
         const ch = document.createElement('div'); ch.className = 'crosshair'; this.ui.appendChild(ch);
         const vg = document.createElement('div'); vg.className = 'vignette'; this.ui.appendChild(vg);
-        const wantTouch = isTouch() || new URLSearchParams(location.search).has('touch');
-        const enableTouch = () => {
-            if (this.mobile) return;
-            this.mobile = new MobileControls(this.ui, this.input, () => this.setPaused(true));
-            const rh = document.createElement('div'); rh.className = 'rotate-hint';
-            rh.innerHTML = '<div style="font-size:42px;line-height:1">&#x21BB;</div><div>Поверните телефон горизонтально</div>';
-            document.body.appendChild(rh);
-        };
-        if (wantTouch) enableTouch();
-        // some phones and browsers misreport touch support: switch on the controls at the first real touch
-        window.addEventListener('touchstart', () => enableTouch(), { once: true, passive: true });
-        this.pause = new PauseMenu(this.ui, this.settings, { resume: () => this.setPaused(false), apply: s => this.applySettings(s) });
+        this.updateTouch();
+        // some phones and browsers misreport touch support: in Auto mode switch on the controls at the first real touch
+        window.addEventListener('touchstart', () => { this.touchSeen = true; this.updateTouch(); }, { once: true, passive: true });
+        this.inventory = new Inventory(this.ui, () => this.story, this.hud, () => this.player.battery, () => { if (!isTouch()) this.input.requestPointerLock(); });
+        this.pause = new PauseMenu(this.ui, this.settings, { resume: () => this.setPaused(false), apply: s => this.applySettings(s), editLayout: () => this.editLayout() });
         if (this.settings.debug) { this.debugEl = document.createElement('div'); this.debugEl.className = 'debug'; this.ui.appendChild(this.debugEl); }
         this.canvas.addEventListener('click', () => { if (!this.paused) this.input.requestPointerLock(); });
-        document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && !isTouch() && (window as any).__started) this.setPaused(true); });
+        document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && !isTouch() && (window as any).__started && !this.inventory?.open && !this.editingLayout) this.setPaused(true); });
         (window as any).__started = true;
 
         this.app.on('update', (dt: number) => this.update(dt));
@@ -298,7 +295,39 @@ export class Game {
         this.input.lookSensitivity = s.sensitivity;
         this.audio.setVolume(s.volume ?? 0.9);
         if (this.player) this.player.bobAmount = s.bob;
+        if (this.pause) this.updateTouch();
         if (qualityChanged) location.reload();
+    }
+
+    /** Phone controls according to Settings: auto (touch screen detected), on, off. */
+    private updateTouch() {
+        const s = this.settings;
+        const want = s.touch === 'on' || (s.touch === 'auto' && (isTouch() || this.touchSeen));
+        if (want && !this.mobile) {
+            this.mobile = new MobileControls(this.ui, this.input, () => this.setPaused(true), () => this.toggleInventory());
+            const rh = document.createElement('div'); rh.className = 'rotate-hint';
+            rh.innerHTML = '<svg viewBox="0 0 24 24" width="54" height="54" fill="none" stroke="#c9a96e" stroke-width="1.4"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M3 12a9 9 0 0 1 4-7.5M21 12a9 9 0 0 1-4 7.5"/></svg><div>Поверните телефон горизонтально</div>';
+            document.body.appendChild(rh);
+        }
+        if (this.mobile) { this.mobile.setVisible(want); this.mobile.applyStyle(s.btnScale ?? 1, s.btnOpacity ?? 0.9, s.layout ?? {}); }
+    }
+
+    private editLayout() {
+        if (!this.mobile) { this.settings = { ...this.settings, touch: 'on' }; this.updateTouch(); }
+        this.editingLayout = true;
+        this.pause?.show(false);
+        this.mobile!.editLayout(layout => {
+            this.editingLayout = false;
+            if (layout) this.applySettings({ ...this.settings, layout });
+            this.pause?.sync(this.settings);
+            this.pause?.show(this.paused);
+        });
+    }
+
+    toggleInventory() {
+        if (!this.inventory || this.menuMode || this.story?.ended) return;
+        if (!this.inventory.open) { this.inventory.show(); if (document.pointerLockElement) document.exitPointerLock(); }
+        else this.inventory.close();
     }
 
     setPaused(p: boolean) {
@@ -326,8 +355,9 @@ export class Game {
             this.input.endFrame();
             return;
         }
-        if (this.input.pauseToggle) this.setPaused(!this.paused);
-        if (this.paused) { this.input.endFrame(); return; }
+        if (this.input.invToggle) this.toggleInventory();
+        if (this.input.pauseToggle) { if (this.inventory?.open) this.inventory.close(); else this.setPaused(!this.paused); }
+        if (this.paused || this.inventory?.open || this.editingLayout) { this.input.endFrame(); return; }
         // fixed 60 Hz simulation step for physics/controller
         const step = 1 / 60;
         this.acc = Math.min(this.acc + Math.min(rawDt, 0.1), step * 4);

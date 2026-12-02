@@ -1,0 +1,33 @@
+import { chromium } from 'playwright';
+import { preview } from 'vite';
+import { writeFileSync } from 'node:fs';
+const server = await preview({ preview: { port: 5195 }, logLevel: 'error' });
+const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-dev-shm-usage', '--no-sandbox'] });
+const ctx = await browser.newContext({ viewport: { width: 780, height: 360 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 });
+const page = await ctx.newPage();
+const errs = []; page.on('pageerror', e => errs.push(e.message));
+await page.goto('http://localhost:5195/?new&bright&noprops&q=low');
+await page.waitForFunction(() => window.__ready === true, null, { timeout: 30000 });
+await page.evaluate(() => document.querySelector('.mm-item[data-k=new]').click());
+await page.waitForFunction(() => !!window.__game.enemy, null, { timeout: 6000 });
+const r = await page.evaluate(async () => {
+  const g = window.__game; const out = {};
+  out.btns = [...document.querySelectorAll('.tctl .tbtn')].map(b => { const r = b.getBoundingClientRect(); return [b.dataset.id, Math.round(r.x), Math.round(r.y), Math.round(r.width)]; });
+  const layer = document.querySelector('.touch-layer'); const j = document.querySelector('.joy-base').getBoundingClientRect();
+  const p0 = g.player.position.clone(); const cx = j.x + j.width / 2, cy = j.y + j.height / 2;
+  const ev = (t, x, y) => layer.dispatchEvent(new PointerEvent(t, { pointerId: 7, clientX: x, clientY: y, bubbles: true, pointerType: 'touch' }));
+  ev('pointerdown', cx, cy); ev('pointermove', cx, cy - 60); await new Promise(r => setTimeout(r, 1200)); ev('pointerup', cx, cy - 60);
+  out.moved = +g.player.position.distance(p0).toFixed(2);
+  document.querySelector('.tctl .b-inv').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' }));
+  await new Promise(r => setTimeout(r, 200));
+  out.invOpen = !document.querySelector('.inv').classList.contains('hidden'); out.invText = document.querySelector('.inv-list')?.textContent.slice(0, 80);
+  return out;
+});
+console.log(JSON.stringify(r));
+try { await page.screenshot({ path: 'tests/e2e/out/inv.png', timeout: 8000 }); } catch {}
+await page.evaluate(() => { window.__game.toggleInventory(); const g = window.__game; g.teleport(8.6, 0, 9.0, 0, 8); g.enemy.spawn(new g.enemy.pos.constructor(8.6, 0, 7.0), 'Idle', 999); g.player.flashlightOn = true; });
+await page.waitForTimeout(900);
+const u = await page.evaluate(() => window.__game.capture());
+writeFileSync('tests/e2e/out/owner_new.png', Buffer.from(u.split(',')[1], 'base64'));
+console.log('ERR', JSON.stringify(errs));
+await browser.close(); process.exit(0);

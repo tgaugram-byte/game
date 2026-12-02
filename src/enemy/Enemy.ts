@@ -58,6 +58,7 @@ export class Enemy {
     lastContact = 0;
     private time = 0;
     private mutterT = 6;
+    private snapT = 2; private snapDur = 0; private snapRoll = 0; private snapYaw = 0;
     private static LINES: Record<string, string[]> = {
         calm: ['Тише... я тебя слышу.', 'Ида, ты спишь?', 'Седьмой опять не спит.', 'Все окна закрыты. Все.', 'Хороший голос. Очень хороший.'],
         search: ['Я знаю, ты здесь.', 'Выходи. Я не сержусь.', 'Скрипнула... третья доска.', 'Дыши тише. Я слышу, как ты дышишь.'],
@@ -66,6 +67,7 @@ export class Enemy {
 
     constructor(app: pc.AppBase, private physics: Physics, readonly nav: NavGraph, private doors: DoorSystem, private player: () => PlayerView) {
         this.buildFigure(app);
+        this.root.setLocalScale(0.94, 1.12, 0.94); // too tall and too thin
         app.root.addChild(this.root);
         bus.on('noise', e => this.hear(new pc.Vec3(...e.pos), e.radius, e.source));
     }
@@ -78,8 +80,9 @@ export class Enemy {
             if (em) { x.emissive = new pc.Color(...em); x.emissiveIntensity = ei; } x.update(); return x;
         };
         const wool = m([0.16, 0.14, 0.1], 0.08), shirt = m([0.3, 0.29, 0.26], 0.15), trousers = m([0.1, 0.1, 0.11], 0.12);
-        const skin = m([0.52, 0.47, 0.44], 0.42), skinDark = m([0.32, 0.22, 0.2], 0.3), hair = m([0.62, 0.62, 0.6], 0.2);
-        const sclera = m([0.85, 0.82, 0.74], 0.6, [0.08, 0.08, 0.07], 1), pupil = m([0.01, 0.01, 0.01], 0.9);
+        const skin = m([0.46, 0.45, 0.43], 0.5, [0.025, 0.026, 0.028]), skinDark = m([0.2, 0.12, 0.12], 0.3), hair = m([0.62, 0.62, 0.6], 0.2);
+        const sclera = m([0.0, 0.0, 0.0], 0.9), pupil = m([0, 0, 0], 0.9, [1.0, 0.92, 0.75], 4);
+        const voidM = m([0, 0, 0], 0), teeth = m([0.62, 0.56, 0.42], 0.6), blood = m([0.2, 0.01, 0.01], 0.75);
         const glint = m([0, 0, 0], 0.9, [0.9, 0.95, 1.0], 1.6);
         const frame = m([0.05, 0.04, 0.03], 0.6), wood = m([0.3, 0.19, 0.1], 0.5), led = m([0.1, 0.02, 0], 0.5, [1.0, 0.45, 0.1], 5), slipper = m([0.22, 0.07, 0.06], 0.1);
         const P = this.parts;
@@ -109,14 +112,20 @@ export class Enemy {
         glow.addComponent('light', { type: 'omni', color: new pc.Color(1, 0.45, 0.12), intensity: 0.5, range: 1.4, castShadows: false });
         glow.setLocalPosition(0.1, 0.36, 0.25); spine.addChild(glow);
         const neck = node('neck', spine, 0, 0.6, 0.04);
-        lathe(neck, [[0.045, 0], [0.04, 0.06], [0.045, 0.11]], skin);
-        const head = node('head', neck, 0, 0.1, 0.015);
+        lathe(neck, [[0.045, 0], [0.034, 0.1], [0.032, 0.17], [0.042, 0.23]], skin);
+        const head = node('head', neck, 0, 0.22, 0.015);
         // long, gaunt skull
         lathe(head, [[0.0, -0.02], [0.04, -0.015], [0.058, 0.02], [0.07, 0.07], [0.082, 0.13], [0.092, 0.19], [0.094, 0.24], [0.08, 0.29], [0.045, 0.32], [0.0, 0.33]], skin, [0.95, 1.08, 1.08]);
         lathe(head, [[0.0, 0.2], [0.097, 0.205], [0.098, 0.25], [0.08, 0.3], [0.0, 0.31]], hair, [0.97, 1.1, 1.1], [0, 0, -0.012]); // thin grey hair
         shape(head, 'box', skinDark, [0.14, 0.025, 0.03], [0, 0.205, 0.085]);   // heavy brow shadow
         shape(head, 'cone', skin, [0.03, 0.06, 0.035], [0, 0.155, 0.1], [80, 0, 0]); // nose
-        shape(head, 'box', skinDark, [0.05, 0.006, 0.01], [0, 0.085, 0.092]);   // thin mouth
+        // the mouth: hangs open far too wide, a dark hole with yellow teeth; it opens further when he hunts
+        const jaw = node('jaw', head, 0, 0.11, 0.07);
+        shape(jaw, 'sphere', voidM, [0.06, 0.15, 0.04], [0, -0.06, 0.012]);
+        for (let k = 0; k < 7; k++) shape(jaw, 'box', teeth, [0.007, 0.016, 0.006], [-0.024 + k * 0.008, -0.0, 0.03]);
+        for (let k = 0; k < 6; k++) shape(jaw, 'box', teeth, [0.007, 0.014, 0.006], [-0.02 + k * 0.008, -0.125, 0.026]);
+        shape(jaw, 'box', blood, [0.05, 0.05, 0.004], [0, -0.16, 0.03]);
+        for (const sx of [-1, 1]) shape(jaw, 'box', blood, [0.006, 0.09, 0.004], [sx * 0.022, -0.2, 0.032]);
         for (const sx of [-1, 1]) {
             shape(head, 'sphere', skinDark, [0.05, 0.035, 0.03], [sx * 0.036, 0.18, 0.078]);  // sunken sockets
             // eyes magnified by the thick lenses: too big, unblinking, tiny pupils
@@ -131,13 +140,13 @@ export class Enemy {
         for (const side of [-1, 1]) {
             const sd = side < 0 ? 'L' : 'R';
             const sh = node('shoulder' + sd, spine, side * 0.21, 0.53, 0);
-            lathe(sh, [[0.055, 0.02], [0.05, -0.12], [0.04, -0.32]], wool);
-            const el = node('elbow' + sd, sh, 0, -0.33, 0);
-            lathe(el, [[0.04, 0.0], [0.034, -0.18], [0.028, -0.3]], wool);
-            const hand = node('hand' + sd, el, 0, -0.31, 0);
+            lathe(sh, [[0.055, 0.02], [0.045, -0.16], [0.036, -0.42]], wool);
+            const el = node('elbow' + sd, sh, 0, -0.43, 0);
+            lathe(el, [[0.036, 0.0], [0.028, -0.22], [0.022, -0.42]], skin);
+            const hand = node('hand' + sd, el, 0, -0.43, 0);
             shape(hand, 'box', skin, [0.06, 0.08, 0.022], [0, -0.04, 0]);
             // long thin fingers
-            for (let f = 0; f < 4; f++) shape(hand, 'capsule', skin, [0.011, 0.11, 0.011], [-0.022 + f * 0.0145, -0.13 - (f === 1 || f === 2 ? 0.01 : 0), 0.004], [6, 0, 0]);
+            for (let f = 0; f < 4; f++) { const fy = -0.19 - (f === 1 || f === 2 ? 0.02 : 0); shape(hand, 'capsule', skin, [0.01, 0.17, 0.01], [-0.022 + f * 0.0145, fy, 0.004], [6, 0, 0]); shape(hand, 'cone', skinDark, [0.009, 0.03, 0.009], [-0.022 + f * 0.0145, fy - 0.17, -0.004], [186, 0, 0]); }
             shape(hand, 'capsule', skin, [0.012, 0.07, 0.012], [side * -0.035, -0.07, 0.012], [20, 0, side * 35]);
             const hp = node('hip' + sd, hips, side * 0.095, -0.03, 0);
             lathe(hp, [[0.075, 0.02], [0.068, -0.2], [0.05, -0.45]], trousers);
@@ -356,7 +365,7 @@ export class Enemy {
     }
 
     private speedFor() {
-        const base = { Idle: 0, Patrol: 1.05, Suspicious: 0, Investigate: 1.65, Search: 1.25, Chase: 3.3, LostTarget: 2.2, ReturnToPatrol: 1.0, Caught: 0 }[this.state];
+        const base = { Idle: 0, Patrol: 0.75, Suspicious: 0, Investigate: 1.2, Search: 0.9, Chase: 2.55, LostTarget: 1.6, ReturnToPatrol: 0.7, Caught: 0 }[this.state];
         return base * this.speedMult;
     }
 
@@ -468,6 +477,11 @@ export class Enemy {
         const tilt = listen ? 26 + Math.sin(t * 0.8) * 4 : 0;
         P.neck.setLocalEulerAngles(this.headPitch * 0.4 - 10, this.headYaw * 0.4 + tw, tilt * 0.6);
         P.head.setLocalEulerAngles(this.headPitch * 0.6, this.headYaw * 0.6 + tw * 0.5, tilt * 0.4);
+        // unnatural motion: the head snaps sideways at an impossible angle and back; the jaw hangs and works
+        this.snapT -= dt;
+        if (this.snapT <= 0) { this.snapT = (chase ? 0.8 : 2.2) + Math.random() * (chase ? 1.2 : 3.5); this.snapDur = 0.25 + Math.random() * 0.5; this.snapRoll = (Math.random() < 0.5 ? -1 : 1) * (55 + Math.random() * 50); this.snapYaw = (Math.random() - 0.5) * 70; }
+        if (this.snapDur > 0) { this.snapDur -= dt; P.head.setLocalEulerAngles(this.headPitch * 0.6 + 10, this.headYaw * 0.6 + this.snapYaw, this.snapRoll); }
+        if (P.jaw) { const open = chase ? 1.45 + Math.sin(t * 17) * 0.15 : listen ? 1.15 : 0.9 + Math.sin(t * 1.3) * 0.08; P.jaw.setLocalScale(1, open, 1); }
         if (this.state === 'Caught') {
             P.shoulderL.setLocalEulerAngles(-95, 0, 15); P.shoulderR.setLocalEulerAngles(-95, 0, -15);
             P.elbowL.setLocalEulerAngles(-25, 0, 0); P.elbowR.setLocalEulerAngles(-25, 0, 0);

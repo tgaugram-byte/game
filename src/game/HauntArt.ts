@@ -110,6 +110,23 @@ export class HauntArt {
         return root;
     }
 
+    /** Two pin-point eyes floating in the dark (glow without lighting the room). */
+    eyes() {
+        const root = new pc.Entity('eyes');
+        const m = new pc.StandardMaterial(); m.diffuse = new pc.Color(0, 0, 0); m.emissive = new pc.Color(1, 0.86, 0.62); m.emissiveIntensity = 3; m.update();
+        for (const sx of [-1, 1]) this.shape(root, 'sphere', m, [0.014, 0.011, 0.01], [sx * 0.034, 0, 0]);
+        return root;
+    }
+
+    /** Rope from the ceiling for the hanging figure. */
+    rope() {
+        const root = new pc.Entity('rope');
+        const m = new pc.StandardMaterial(); m.diffuse = new pc.Color(0.28, 0.22, 0.15); m.gloss = 0.1; m.update();
+        this.shape(root, 'cylinder', m, [0.018, 1, 0.018], [0, 0.5, 0]);
+        this.shape(root, 'torus', m, [0.09, 0.05, 0.09], [0, 0, 0]);
+        return root;
+    }
+
     /** Small idle motion: breathing sway, twitching head, slow finger curl. fast = running shade. */
     animate(e: pc.Entity, t: number, fast = false) {
         const neck = e.findByName('neck') as pc.Entity | null;

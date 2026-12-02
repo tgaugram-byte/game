@@ -7,10 +7,10 @@ import type { Physics } from '../physics/Physics';
 import type { Hud } from '../ui/Hud';
 import { bus } from '../core/EventBus';
 
-interface ItemDef { id: string; name: string; level: LevelId; x: number; y: number; z: number; kind: 'key' | 'note'; title?: string; text?: string; on?: string; ox?: number; oz?: number; }
+export interface ItemDef { id: string; name: string; level: LevelId; x: number; y: number; z: number; kind: 'key' | 'note'; title?: string; text?: string; on?: string; ox?: number; oz?: number; }
 
 /** Notes are original writing (docs/GAME_DESIGN.md, section 2). */
-const ITEMS: ItemDef[] = [
+export const ITEMS: ItemDef[] = [
     { id: 'note_rules', name: 'Правила дома', level: 'F', x: 9.0, y: 0.01, z: 10.9, kind: 'note', title: 'Правила дома',
         text: '1. После десяти вечера в доме тишина.\n2. Не ходить по второму коридору без необходимости. Половицы старые.\n3. Подвал, кабинет и детская закрыты для жильцов.\n4. Если ночью услышите, что я хожу по дому, оставайтесь в комнате. Я просто проверяю окна.\n5. Дверь вашей комнаты я запираю сам. Так спокойнее нам обоим.\n\nХ. Оррин' },
     { id: 'note_diary6', name: 'Дневник жильца №6', level: 'F', x: 2.6, y: 0.01, z: 12.1, kind: 'note', title: 'Страница из дневника',

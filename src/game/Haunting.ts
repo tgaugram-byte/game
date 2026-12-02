@@ -39,10 +39,12 @@ export class Haunting {
     private girl: pc.Entity; private shade: pc.Entity; private face: pc.Entity; private hand: pc.Entity; private tvGlow: pc.Entity;
     private active: Active | null = null;
     private timers: { t: number; fn: () => void }[] = [];
-    private next = 40;
+    private next = 25;
     private cool = new Map<string, number>();
     private t = 0;
     private lastDoorFace = -999;
+    private lastChaseSting = -999;
+    private eyesE!: pc.Entity; private ropeE!: pc.Entity;
     private knockedDoor: { door: Door; t: number } | null = null;
     private visited = new Set<string>();
     private room = '';
@@ -56,6 +58,7 @@ export class Haunting {
         this.art = new HauntArt(app);
         this.girl = this.art.girl(false); this.shade = this.art.girl(true); this.face = this.art.peekingFace(); this.hand = this.art.reachingHand();
         for (const e of [this.girl, this.shade, this.face, this.hand]) { e.enabled = false; app.root.addChild(e); }
+        this.eyesE = this.art.eyes(); this.ropeE = this.art.rope(); for (const e of [this.eyesE, this.ropeE]) { e.enabled = false; app.root.addChild(e); }
         this.tvGlow = new pc.Entity('tv_glow');
         this.tvGlow.addComponent('light', { type: 'omni', color: new pc.Color(0.55, 0.68, 1), intensity: 0, range: 4.5, castShadows: false });
         this.tvGlow.enabled = false; app.root.addChild(this.tvGlow);
@@ -66,7 +69,7 @@ export class Haunting {
         const rc = props.entities.get('rocking_child'); if (rc) this.rocking.base.copy(rc.entity.getRotation());
         bus.on('door:state', e => this.onDoor(e.id, e.open));
         bus.on('player:room', e => this.onRoom(e.id));
-        bus.on('enemy:state', e => { if (e.state === 'Chase') this.addFear(0.35); });
+        bus.on('enemy:state', e => { if (e.state === 'Chase' && this.t - this.lastChaseSting > 20) { this.lastChaseSting = this.t; this.addFear(0.5); this.sfx('sting', undefined, 1.1); this.jolt(0.3); const ep = this.h.enemy()?.pos; if (ep) this.sfx('scream_far', [ep.x, ep.y + 1.7, ep.z], 1.4); } });
         const forced = new URLSearchParams(location.search).get('scare');
         if (forced) this.next = 3, this.cool.set('__force', 0), (this as any).forced = forced;
         (window as any).__haunt = this;
@@ -134,7 +137,7 @@ export class Haunting {
             if (forced) { (this as any).forced = undefined; this.run(forced); this.next = 20; return; }
             if (!this.calm()) { this.next = 6; return; }
             const ok = this.pickEvent();
-            this.next = ok ? rnd(22, 48) / (1 + 0.18 * (this.night() - 1)) : 5;
+            this.next = ok ? rnd(14, 30) / (1 + 0.22 * (this.night() - 1)) : 4;
         }
     }
 
@@ -147,7 +150,7 @@ export class Haunting {
         const room = roomAt(this.level(), P.position.x, P.position.z);
         if (!P.flashlightOn && !room?.lamp) target = Math.max(target, 0.35);
         if (P.hidden) target = Math.max(target, 0.3);
-        this.fear += (target > this.fear ? (target - this.fear) * Math.min(1, dt * 1.5) : -dt * 0.035);
+        this.fear += (target > this.fear ? (target - this.fear) * Math.min(1, dt * 1.5) : -dt * 0.022);
         this.fear = Math.max(0, Math.min(1, this.fear));
         const f = this.fear;
         this.ui.vig.style.opacity = String(Math.min(1, 0.15 + f * 0.95));
@@ -192,7 +195,7 @@ export class Haunting {
         if (d.center.distance(new pc.Vec3(pp.x, d.center.y, pp.z)) > 2.4) return;
         if (this.active || this.h.story().ended || this.enemyNear(8)) return;
         const knocked = this.knockedDoor && this.knockedDoor.door === d && this.t - this.knockedDoor.t < 25;
-        const chance = knocked ? 1 : (this.t - this.lastDoorFace > 70 ? 0.22 + 0.04 * this.night() : 0);
+        const chance = knocked ? 1 : (this.t - this.lastDoorFace > 45 ? 0.35 + 0.07 * this.night() : 0);
         if (Math.random() < chance) { this.knockedDoor = null; this.lastDoorFace = this.t; this.after(0.45, () => { if (!this.active) this.doorFace(d); }); }
     }
 
@@ -204,7 +207,7 @@ export class Haunting {
             ['lights_out', 3, 80], ['fall', 3, 45], ['whisper_behind', 4, 60], ['laugh', 2, 90], ['cry', 2, 120],
             ['shade_dash', 3, 70], ['footprints', 3, 120], ['bed_hand', 3, 100], ['door_creep', 3, 70], ['tv', 2, 150],
             ['radio', 2, 150], ['clock13', 1, 400], ['scream', 1, 300], ['hum', 2, 160], ['scratch', 2, 80],
-            ['approach', n >= 2 ? 2 : 0.6, 260], ['writing', 2, 90]
+            ['approach', n >= 2 ? 3 : 1.5, 200], ['writing', 2, 90], ['rush', 3, 110], ['eyes', 4, 60], ['hanging', 2, 180]
         ];
         const ok = table.filter(([name, w, cd]) => w > 0 && this.ready(name, cd) && this.can(name));
         let sum = ok.reduce((a, b) => a + b[1], 0);
@@ -606,6 +609,80 @@ export class Haunting {
             update: dt => { life += dt; if (this.sees(p, 0.88) && p.distance(cp) < 8) { this.sfx('sting_soft', undefined, 0.8); this.addFear(0.35); return false; } if (life > 25) { e.destroy(); return false; } return true; }
         };
         this.sfx('scratch', p, 0.6);
+        return true;
+    }
+
+    /** She sprints at you out of the dark, screaming, and is gone a metre from your face. */
+    ev_rush() {
+        const p = this.sightSpot(7, 12, 0.9); if (!p) return false;
+        const g = this.girl; this.show(g, p, this.camPos());
+        let life = 0, seen = false, run = false;
+        this.active = {
+            name: 'rush',
+            update: dt => {
+                life += dt; this.art.animate(g, life * (run ? 4 : 1), run);
+                const head = g.getPosition().clone().add(new pc.Vec3(0, 1.3, 0));
+                if (!seen && this.sees(head, 0.9)) { seen = true; life = 0; }
+                if (!seen) { if (life > 8) { this.hide(g); return false; } return true; }
+                if (!run && life > 0.6) { run = true; this.sfx('scream_far', head, 1.6); this.sfx('whoosh', head, 1); }
+                if (run) {
+                    const eye = this.camPos(), gp = g.getPosition();
+                    const d = new pc.Vec3(eye.x - gp.x, 0, eye.z - gp.z); const l = d.length();
+                    if (l < 1.0) { this.hide(g); this.sfx('sting', undefined, 1.3); this.flashFace(120, 0.7); this.jolt(0.7); this.flick(0.5); return false; }
+                    g.setPosition(gp.add(d.mulScalar(Math.min(1, dt * 9 / l)))); this.faceTo(g, eye);
+                }
+                return life < 6;
+            },
+            end: () => this.hide(g)
+        };
+        return true;
+    }
+
+    /** Two pin-point eyes in a dark doorway or corner. Light them or come closer and they blink out. */
+    ev_eyes() {
+        const p = this.sightSpot(4, 10, 0.75); if (!p) return false;
+        const e = this.eyesE; const at = p.clone().add(new pc.Vec3(0, rnd(0.5, 1.9), 0));
+        e.setPosition(at); this.faceTo(e, this.camPos()); e.enabled = true;
+        let life = 0, seen = false, lit = 0;
+        this.active = {
+            name: 'eyes',
+            update: dt => {
+                life += dt;
+                const lk = this.look(at);
+                if (lk > 0.9 && !seen) { seen = true; this.sfx('breath', at, 0.6); this.addFear(0.3); }
+                if (lk > 0.97 && this.P.flashlightOn) lit += dt;
+                // a slow blink
+                e.enabled = Math.sin(life * 2.1) > -0.97;
+                if (lit > 0.35 || at.distance(this.camPos()) < 3 || life > 14) { e.enabled = false; if (seen) this.sfx('whoosh', at, 0.5); return false; }
+                return true;
+            },
+            end: () => { e.enabled = false; }
+        };
+        return true;
+    }
+
+    /** A small figure hanging from the ceiling, turning slowly on the rope. Gone the moment the torch fails. */
+    ev_hanging() {
+        const p = this.sightSpot(4.5, 9, 0.85); if (!p) return false;
+        const g = this.girl, r = this.ropeE, y = this.floorY();
+        const top = y + 2.75, feet = y + 0.75;
+        g.setPosition(p.x, feet, p.z); this.faceTo(g, this.camPos()); g.enabled = true;
+        r.setPosition(p.x, feet + 1.42, p.z + 0.01); r.setLocalScale(1, top - (feet + 1.42), 1); r.enabled = true;
+        let life = 0, seen = false;
+        this.active = {
+            name: 'hanging',
+            update: dt => {
+                life += dt;
+                g.setEulerAngles(Math.sin(life * 0.9) * 2, g.getEulerAngles().y + dt * 9, 0);
+                if (Math.floor(life * 0.8) !== Math.floor((life - dt) * 0.8)) this.sfx('furniture', [p.x, top, p.z], 0.25);
+                const head = new pc.Vec3(p.x, feet + 1.3, p.z);
+                if (!seen && this.sees(head, 0.9)) { seen = true; life = 0; this.sfx('sting_soft', undefined, 0.9); this.addFear(0.4); }
+                if (seen && life > 2.2) { this.flick(0.5, () => { this.hide(g, r); }); return false; }
+                if (!seen && life > 9) { this.hide(g, r); return false; }
+                return true;
+            },
+            end: () => this.hide(g, r)
+        };
         return true;
     }
 
